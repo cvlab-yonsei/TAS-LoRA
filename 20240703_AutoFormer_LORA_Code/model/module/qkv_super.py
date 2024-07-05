@@ -19,7 +19,7 @@ class qkv_super(nn.Linear):
         self.samples = {}
 
         self.scale = scale
-        # self._reset_parameters(bias, uniform_, non_linear)
+        self._reset_parameters(bias, uniform_, non_linear)
         self.profiling = False
 
     def profile(self, mode=True):

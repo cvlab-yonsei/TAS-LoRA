@@ -126,6 +126,11 @@ class Vision_TransformerSuper(nn.Module):
             self.norm.set_sample_config(self.sample_embed_dim[-1])
         self.head.set_sample_config(self.sample_embed_dim[-1], self.num_classes)
 
+    def set_expert_weights(self, expert_weights):
+        for block in self.blocks:
+            block.set_expert_weights(expert_weights)
+
+
     def get_sampled_params_numel(self, config):
         self.set_sample_config(config)
         numels = []
@@ -246,6 +251,11 @@ class TransformerEncoderLayer(nn.Module):
         self.fc2.set_sample_config(sample_in_dim=self.sample_ffn_embed_dim_this_layer, sample_out_dim=self.sample_out_dim)
 
         self.ffn_layer_norm.set_sample_config(sample_embed_dim=self.sample_embed_dim)
+
+    def set_expert_weights(self, expert_weights):
+        self.attn.set_expert_weights(expert_weights)
+        self.fc1.expert_weights = expert_weights
+        self.fc2.expert_weights = expert_weights
 
 
     def forward(self, x):

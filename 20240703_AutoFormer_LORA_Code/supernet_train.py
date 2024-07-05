@@ -14,11 +14,19 @@ from timm.scheduler import create_scheduler
 from timm.optim import create_optimizer
 from timm.utils import NativeScaler
 from lib.datasets import build_dataset
-from supernet_engine import train_one_epoch, evaluate
+from supernet_engine import train_one_epoch, train_one_epoch_lora, evaluate, evaluate_lora
 from lib.samplers import RASampler
 from lib import utils
 from lib.config import cfg, update_config_from_file
 from model.supernet_transformer import Vision_TransformerSuper
+from model.module.multihead_super import AttentionSuper
+from model.module.Linear_super import LinearSuper
+from model.module.qkv_super import qkv_super
+from model.supernet_transformer import TransformerEncoderLayer
+from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
+from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
+import torch.nn as nn 
+from model.module.router import Router
 
 
 def get_args_parser():
@@ -96,7 +104,7 @@ def get_args_parser():
 
     parser.add_argument('--decay-epochs', type=float, default=30, metavar='N',
                         help='epoch interval to decay LR')
-    parser.add_argument('--warmup-epochs', type=int, default=5, metavar='N',
+    parser.add_argument('--warmup-epochs', type=int, default=0, metavar='N',
                         help='epochs to warmup LR, if scheduler supports')
     parser.add_argument('--cooldown-epochs', type=int, default=10, metavar='N',
                         help='epochs to cooldown LR at min_lr, after cyclic schedule ends')
@@ -180,9 +188,51 @@ def get_args_parser():
     parser.add_argument('--no-amp', action='store_false', dest='amp')
     parser.set_defaults(amp=True)
 
+    parser.add_argument('--supernet_training_epochs', type = int, default = 30)
+    parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
+    parser.add_argument('--lora_lr', type = float, default = 5e-4)
+    parser.add_argument('--router_lr', type = float, default = 5e-4)
+
 
     return parser
 
+def replace_with_lora(model, rank=[]):
+    for name, module in model.named_modules():
+        if isinstance(module, AttentionSuper):
+            if hasattr(module, 'qkv') and isinstance(module.qkv, LinearSuper):
+                module.qkv = MixtureOfLoRA_for_linear(module.qkv, rank)
+
+            elif hasattr(module, 'qkv') and isinstance(module.qkv, qkv_super):
+                module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank)
+
+        if isinstance(module, TransformerEncoderLayer):
+            if hasattr(module, 'fc1') and isinstance(module.fc1, LinearSuper):
+                module.fc1 = MixtureOfLoRA_for_linear(module.fc1, rank)
+
+            if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
+                module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+
+def add_lora_optimizer_params(optimizer, model, Router, args):
+    lora_params = []
+    for name, module in model.named_modules():
+        if isinstance(module, MixtureOfLoRA_for_linear) or isinstance(module, MixtureOfLoRA_for_qkv):
+            # print(name)
+            for param_name, param in module.named_parameters():
+                # print(param_name)
+                if 'original_layer' not in param_name:
+                    lora_params.append(param)
+                    
+                    # lora_params += list(module.parameters())
+            
+    optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
+
+    router_params = []
+    router_params += list(Router.parameters())
+    optimizer.add_param_group({'params': router_params, 'lr': args.router_lr})
+    print(router_params)
+
+
+        
 def main(args):
 
     utils.init_distributed_mode(args)
@@ -268,6 +318,8 @@ def main(args):
                'embed_dim': cfg.SEARCH_SPACE.EMBED_DIM , 'depth': cfg.SEARCH_SPACE.DEPTH}
 
     model.to(device)
+
+
     if args.teacher_model:
         teacher_model = create_model(
             args.teacher_model,
@@ -295,6 +347,10 @@ def main(args):
     args.lr = linear_scaled_lr
     optimizer = create_optimizer(args, model_without_ddp)
     loss_scaler = NativeScaler()
+
+    total_epochs = args.epochs
+    # args.epochs = args.supernet_training_epochs
+    args.epochs = 1
     lr_scheduler, _ = create_scheduler(args, optimizer)
 
     # criterion = LabelSmoothingCrossEntropy()
@@ -343,18 +399,70 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
+    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
             data_loader_train.sampler.set_epoch(epoch)
 
-        train_stats = train_one_epoch(
-            model, criterion, data_loader_train,
-            optimizer, device, epoch, loss_scaler,
-            args.clip_grad, model_ema, mixup_fn,
-            amp=args.amp, teacher_model=teacher_model,
-            teach_loss=teacher_loss,
-            choices=choices, mode = args.mode, retrain_config=retrain_config,
-        )
+        if epoch < args.supernet_training_epochs:
+            train_stats = train_one_epoch(
+                model, criterion, data_loader_train,
+                optimizer, device, epoch, loss_scaler,
+                args.clip_grad, model_ema, mixup_fn,
+                amp=args.amp, teacher_model=teacher_model,
+                teach_loss=teacher_loss,
+                choices=choices, mode = args.mode, retrain_config=retrain_config,
+            )
+
+        elif epoch == args.supernet_training_epochs:
+            print('*' * 20)
+            print('Start training with LoRA')
+            print('*' * 20)
+
+            args.lr = args.supernet_finetune_lr * args.batch_size * utils.get_world_size() / 512.0
+            optimizer = create_optimizer(args, model_without_ddp)
+
+
+            replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+            model = model.to(device)
+
+            add_lora_optimizer_params(optimizer, model, Router_gate, args)
+            args.epochs = total_epochs - args.supernet_training_epochs
+            lr_scheduler, _ = create_scheduler(args, optimizer)
+
+            
+            for i, param_group in enumerate(optimizer.param_groups):
+                print(f"Parameter group {i}:")
+                for param in param_group['params']:
+                    for name, p in model.named_parameters():
+                        if p is param:
+                            print(f"  - {name}")
+                            break
+
+            for i, param_group in enumerate(optimizer.param_groups):
+                print(f"Parameter group {i} learning rate: {param_group['lr']}")
+
+            train_stats = train_one_epoch_lora(
+                model, criterion, data_loader_train,
+                optimizer, device, epoch, loss_scaler,
+                args.clip_grad, model_ema, mixup_fn,
+                amp=args.amp, teacher_model=teacher_model,
+                teach_loss=teacher_loss,
+                choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate
+            )
+
+            
+
+        else:
+            train_stats = train_one_epoch_lora(
+                model, criterion, data_loader_train,
+                optimizer, device, epoch, loss_scaler,
+                args.clip_grad, model_ema, mixup_fn,
+                amp=args.amp, teacher_model=teacher_model,
+                teach_loss=teacher_loss,
+                choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate
+            )
 
         lr_scheduler.step(epoch)
         if args.output_dir:
@@ -368,9 +476,10 @@ def main(args):
                     # 'model_ema': get_state_dict(model_ema),
                     'scaler': loss_scaler.state_dict(),
                     'args': args,
+                    'Router': Router_gate.state_dict()
                 }, checkpoint_path)
 
-        test_stats = evaluate(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config)
         print(f"Accuracy of the network on the {len(dataset_val)} test images: {test_stats['acc1']:.1f}%")
         max_accuracy = max(max_accuracy, test_stats["acc1"])
         print(f'Max accuracy: {max_accuracy:.2f}%')

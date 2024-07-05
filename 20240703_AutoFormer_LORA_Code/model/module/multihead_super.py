@@ -76,6 +76,7 @@ class AttentionSuper(nn.Module):
 
         self.fc_scale = scale
         self.change_qkv = change_qkv
+        # print(self.change_qkv)
         if change_qkv:
             self.qkv = qkv_super(super_embed_dim, 3 * super_embed_dim, bias=qkv_bias)
         else:
@@ -115,8 +116,12 @@ class AttentionSuper(nn.Module):
             self.rel_pos_embed_k.set_sample_config(self.sample_qk_embed_dim // sample_num_heads)
             self.rel_pos_embed_v.set_sample_config(self.sample_qk_embed_dim // sample_num_heads)
     def calc_sampled_param_num(self):
-
         return 0
+
+    def set_expert_weights(self, expert_weights):
+        self.qkv.expert_weights = expert_weights
+
+
     def get_complexity(self, sequence_length):
         total_flops = 0
         total_flops += self.qkv.get_complexity(sequence_length)
