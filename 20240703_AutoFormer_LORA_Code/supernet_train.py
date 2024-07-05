@@ -223,7 +223,9 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
                     lora_params.append(param)
                     
                     # lora_params += list(module.parameters())
-            
+    
+    args.lora_lr = args.lora_lr * args.batch_size * utils.get_world_size() / 512.0
+    args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
 
     router_params = []
