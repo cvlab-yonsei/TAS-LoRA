@@ -349,8 +349,8 @@ def main(args):
     loss_scaler = NativeScaler()
 
     total_epochs = args.epochs
-    # args.epochs = args.supernet_training_epochs
-    args.epochs = 1
+    args.epochs = args.supernet_training_epochs
+    # args.epochs = 1
     lr_scheduler, _ = create_scheduler(args, optimizer)
 
     # criterion = LabelSmoothingCrossEntropy()
@@ -401,7 +401,7 @@ def main(args):
 
     Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
 
-    for epoch in range(args.start_epoch, args.epochs):
+    for epoch in range(args.start_epoch, total_epochs):
         if args.distributed:
             data_loader_train.sampler.set_epoch(epoch)
 
