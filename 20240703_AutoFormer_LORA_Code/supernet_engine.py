@@ -76,7 +76,7 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
 
         # sample random config
         if mode == 'super':
-            print(choices)
+            # print(choices)
             config = sample_configs(choices=choices)
             model_module = unwrap_model(model)
             # print(config)
