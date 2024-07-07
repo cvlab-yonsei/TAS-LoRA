@@ -280,7 +280,7 @@ def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', r
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 @torch.no_grad()
-def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None):
+def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None):
     criterion = torch.nn.CrossEntropyLoss()
 
     metric_logger = utils.MetricLogger(delimiter="  ")
