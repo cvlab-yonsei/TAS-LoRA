@@ -113,3 +113,5 @@ code_for_supplementary/data/
 code_for_supplementary/results/
 *.pth.tar
 logs/
+*.pth
+*.pt
