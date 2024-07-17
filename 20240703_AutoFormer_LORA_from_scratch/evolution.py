@@ -21,10 +21,36 @@ from model.module.qkv_super import qkv_super
 from model.supernet_transformer import TransformerEncoderLayer
 from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
+import time, logging
+import distutils.dir_util
 
 def decode_cand_tuple(cand_tuple):
     depth = cand_tuple[0]
     return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
+
+def mkfilepath(filename):
+    distutils.dir_util.mkpath(os.path.dirname(filename))
+
+def create_logging(log_filename=None, level=logging.INFO):
+    if log_filename is not None:
+        mkfilepath(log_filename)
+        logging.basicConfig(
+            level=level,
+            format="%(message)s",
+            handlers=[
+                logging.FileHandler(log_filename),
+                logging.StreamHandler()
+            ]
+        )
+    else:
+        logging.basicConfig(
+            level=level,
+            format="%(message)s",
+            handlers=[
+                logging.StreamHandler()
+            ]
+        )
+
 
 def replace_with_lora(model, rank=[]):
     for name, module in model.named_modules():
@@ -309,6 +335,9 @@ class EvolutionSearcher(object):
         for i, cand in enumerate(self.keep_top_k[50]):
             print('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
                 i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
+            
+            logging.info('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
 
 def get_args_parser():
     parser = argparse.ArgumentParser('DeiT training and evaluation script', add_help=False)
@@ -495,6 +524,9 @@ def main(args):
     with open(os.path.join(args.output_dir, "config.yaml"), 'w') as f:
         f.write(args_text)
     # fix the seed for reproducibility
+
+    create_logging(os.path.join(args.output_dir, "search.log"))
+    logging.info(args)
 
     seed = args.seed + utils.get_rank()
     torch.manual_seed(seed)

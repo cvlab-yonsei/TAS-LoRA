@@ -8,20 +8,69 @@ from pathlib import Path
 
 from lib.datasets import build_dataset
 from lib import utils
-from supernet_engine import evaluate
+from supernet_engine import evaluate_lora
 from model.supernet_transformer import Vision_TransformerSuper
 import argparse
 import os
 import yaml
 from lib.config import cfg, update_config_from_file
+from model.module.router import Router
+from model.module.multihead_super import AttentionSuper
+from model.module.Linear_super import LinearSuper
+from model.module.qkv_super import qkv_super
+from model.supernet_transformer import TransformerEncoderLayer
+from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
+from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
+import time, logging
+import distutils.dir_util
 
 def decode_cand_tuple(cand_tuple):
     depth = cand_tuple[0]
     return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
 
+def mkfilepath(filename):
+    distutils.dir_util.mkpath(os.path.dirname(filename))
+
+def create_logging(log_filename=None, level=logging.INFO):
+    if log_filename is not None:
+        mkfilepath(log_filename)
+        logging.basicConfig(
+            level=level,
+            format="%(message)s",
+            handlers=[
+                logging.FileHandler(log_filename),
+                logging.StreamHandler()
+            ]
+        )
+    else:
+        logging.basicConfig(
+            level=level,
+            format="%(message)s",
+            handlers=[
+                logging.StreamHandler()
+            ]
+        )
+
+
+def replace_with_lora(model, rank=[]):
+    for name, module in model.named_modules():
+        if isinstance(module, AttentionSuper):
+            if hasattr(module, 'qkv') and isinstance(module.qkv, LinearSuper):
+                module.qkv = MixtureOfLoRA_for_linear(module.qkv, rank)
+
+            elif hasattr(module, 'qkv') and isinstance(module.qkv, qkv_super):
+                module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank)
+
+        if isinstance(module, TransformerEncoderLayer):
+            if hasattr(module, 'fc1') and isinstance(module.fc1, LinearSuper):
+                module.fc1 = MixtureOfLoRA_for_linear(module.fc1, rank)
+
+            if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
+                module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+
 class EvolutionSearcher(object):
 
-    def __init__(self, args, device, model, model_without_ddp, choices, val_loader, test_loader, output_dir):
+    def __init__(self, args, device, model, model_without_ddp, choices, val_loader, test_loader, output_dir, Router_gate):
         self.device = device
         self.model = model
         self.model_without_ddp = model_without_ddp
@@ -47,6 +96,7 @@ class EvolutionSearcher(object):
         self.top_accuracies = []
         self.cand_params = []
         self.choices = choices
+        self.Router_gate = Router_gate
 
     def save_checkpoint(self):
 
@@ -99,8 +149,8 @@ class EvolutionSearcher(object):
             return False
 
         print("rank:", utils.get_rank(), cand, info['params'])
-        eval_stats = evaluate(self.val_loader, self.model, self.device, amp=self.args.amp, mode='retrain', retrain_config=sampled_config)
-        test_stats = evaluate(self.test_loader, self.model, self.device, amp=self.args.amp, mode='retrain', retrain_config=sampled_config)
+        eval_stats = evaluate_lora(self.val_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
+        test_stats = evaluate_lora(self.test_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
 
         info['acc'] = eval_stats['acc1']
         info['test_acc'] = test_stats['acc1']
@@ -281,6 +331,13 @@ class EvolutionSearcher(object):
             self.epoch += 1
 
             self.save_checkpoint()
+
+        for i, cand in enumerate(self.keep_top_k[50]):
+            print('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
+            
+            logging.info('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
 
 def get_args_parser():
     parser = argparse.ArgumentParser('DeiT training and evaluation script', add_help=False)
@@ -468,6 +525,9 @@ def main(args):
         f.write(args_text)
     # fix the seed for reproducibility
 
+    create_logging(os.path.join(args.output_dir, "search.log"))
+    logging.info(args)
+
     seed = args.seed + utils.get_rank()
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -531,9 +591,15 @@ def main(args):
         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
         model_without_ddp = model.module
 
+    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
+
+    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    model = model.to(device)
+
     if args.resume:
         if args.resume.startswith('https'):
             checkpoint = torch.hub.load_state_dict_from_url(
@@ -543,12 +609,17 @@ def main(args):
         print("resume from checkpoint: {}".format(args.resume))
         model_without_ddp.load_state_dict(checkpoint['model'])
 
+        Router_ckpt = torch.load(args.resume, map_location='cpu')
+        Router_gate.load_state_dict(Router_ckpt['Router'])
+
     choices = {'num_heads': cfg.SEARCH_SPACE.NUM_HEADS, 'mlp_ratio': cfg.SEARCH_SPACE.MLP_RATIO,
                'embed_dim': cfg.SEARCH_SPACE.EMBED_DIM , 'depth': cfg.SEARCH_SPACE.DEPTH}
 
 
     t = time.time()
-    searcher = EvolutionSearcher(args, device, model, model_without_ddp, choices, data_loader_val, data_loader_test, args.output_dir)
+    searcher = EvolutionSearcher(args, device, model, model_without_ddp, choices, data_loader_val, data_loader_test, args.output_dir, Router_gate)
+
+    
 
     searcher.search()
 
