@@ -215,7 +215,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
         # Regluarization loss for alpha to be 1.0
         alpha_loss = (1-alpha) ** 2
         
-        loss += alpha_loss[0]
+        loss += alpha_loss[0] * 0.1
 
         loss_value = loss.item()
 

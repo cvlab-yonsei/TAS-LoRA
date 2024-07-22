@@ -491,6 +491,7 @@ def main(args):
                     'scaler': loss_scaler.state_dict(),
                     'args': args,
                     'Router': Router_gate.state_dict()
+                    'Alpha_predict_model': Alpha_predict_model.state_dict()
                 }, checkpoint_path)
 
         test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, epoch = epoch, Alpha_predictor = Alpha_predict_model
