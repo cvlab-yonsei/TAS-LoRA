@@ -490,7 +490,7 @@ def main(args):
                     # 'model_ema': get_state_dict(model_ema),
                     'scaler': loss_scaler.state_dict(),
                     'args': args,
-                    'Router': Router_gate.state_dict()
+                    'Router': Router_gate.state_dict(),
                     'Alpha_predict_model': Alpha_predict_model.state_dict()
                 }, checkpoint_path)
 
