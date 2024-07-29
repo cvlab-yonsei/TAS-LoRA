@@ -192,7 +192,7 @@ def get_args_parser():
     # parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
-    parser.add_argument('--lora_ranks', type = int, nargs='+', default = [4, 8, 16, 32, 64])
+    parser.add_argument('--lora_ranks', type = int, nargs='+', default = 4 8 16 32 64)
 
 
     return parser
