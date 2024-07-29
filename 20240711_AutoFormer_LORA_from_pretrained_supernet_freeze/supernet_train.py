@@ -192,6 +192,7 @@ def get_args_parser():
     # parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
+    parser.add_argument('--lora_ranks', type = int, nargs='+', default = [4, 8, 16, 32, 64])
 
 
     return parser
@@ -411,7 +412,8 @@ def main(args):
         param.requires_grad = False
 
     optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model, rank = args.lora_ranks)
+    print(args.lora_ranks)
     model = model.to(device)
 
     add_lora_optimizer_params(optimizer, model, Router_gate, args)
