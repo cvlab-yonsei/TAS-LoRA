@@ -27,6 +27,7 @@ from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
 import torch.nn as nn 
 from model.module.router import Router
+from model.module.alpha_predictor import Alpha_Predictor
 import os
 from torch.utils.tensorboard import SummaryWriter
 
@@ -213,7 +214,7 @@ def replace_with_lora(model, rank=[]):
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
 
-def add_lora_optimizer_params(optimizer, model, Router, args):
+def add_lora_optimizer_params(optimizer, model, Router, Alpha_predictor, args):
     lora_params = []
     for name, module in model.named_modules():
         if isinstance(module, MixtureOfLoRA_for_linear) or isinstance(module, MixtureOfLoRA_for_qkv):
@@ -232,7 +233,11 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     router_params = []
     router_params += list(Router.parameters())
     optimizer.add_param_group({'params': router_params, 'lr': args.router_lr})
-    print(router_params)
+
+    alpha_params = []
+    alpha_params += list(Alpha_predictor.parameters())
+    optimizer.add_param_group({'params': alpha_params, 'lr': args.router_lr})
+    print(alpha_params)
 
 
         
@@ -383,21 +388,7 @@ def main(args):
     # save config for later experiments
     with open(output_dir / "config.yaml", 'w') as f:
         f.write(args_text)
-    if args.resume:
-        if args.resume.startswith('https'):
-            checkpoint = torch.hub.load_state_dict_from_url(
-                args.resume, map_location='cpu', check_hash=True)
-        else:
-            checkpoint = torch.load(args.resume, map_location='cpu')
-        model_without_ddp.load_state_dict(checkpoint['model'])
-        if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
-            optimizer.load_state_dict(checkpoint['optimizer'])
-            lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
-            args.start_epoch = checkpoint['epoch'] + 1
-            if 'scaler' in checkpoint:
-                loss_scaler.load_state_dict(checkpoint['scaler'])
-            if args.model_ema:
-                utils._load_checkpoint_for_ema(model_ema, checkpoint['model_ema'])
+
 
     retrain_config = None
     if args.mode == 'retrain' and "RETRAIN" in cfg:
@@ -413,21 +404,26 @@ def main(args):
     max_accuracy = 0.0
 
     Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Alpha_predict_model = Alpha_Predictor(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
     
     ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])
 
+    # Freeze model parameters
+    for param in model.parameters():
+        param.requires_grad = False
 
-
+    print('*' * 20)
+    print('Start training with LoRA')
+    print('*' * 20)
 
     args.lr = args.supernet_finetune_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer = create_optimizer(args, model_without_ddp)
 
-
     replace_with_lora(model, rank = [4, 8, 16, 32, 64])
     model = model.to(device)
 
-    add_lora_optimizer_params(optimizer, model, Router_gate, args)
+    add_lora_optimizer_params(optimizer, model, Router_gate, Alpha_predict_model, args)
 
     lr_scheduler, _ = create_scheduler(args, optimizer)
 
@@ -455,6 +451,9 @@ def main(args):
         Router_ckpt = torch.load(args.resume, map_location='cpu')
         Router_gate.load_state_dict(Router_ckpt['Router'])
 
+        Alpha_predict_ckpt = torch.load(args.resume, map_location='cpu')
+        Alpha_predict_model.load_state_dict(Alpha_predict_ckpt['Alpha_predict_model'])
+
     cands = []
     cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
     cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
@@ -472,7 +471,8 @@ def main(args):
         sampled_config['num_heads'] = num_heads
         sampled_config['embed_dim'] = [embed_dim]*depth
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, epoch = epoch)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router_gate, writer = writer, epoch = 0, Alpha_predictor = Alpha_predict_model
+            )
             
         print(f"{i}'th accuracy:\t{test_stats['acc1']:.1f}%")
         subnet_accuracies.append(test_stats['acc1'])
@@ -493,8 +493,6 @@ def main(args):
 def decode_cand_tuple(cand_tuple):
     depth = cand_tuple[0]
     return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
-
-            
 
 
 if __name__ == '__main__':

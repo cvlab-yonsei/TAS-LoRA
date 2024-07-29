@@ -383,22 +383,7 @@ def main(args):
     # save config for later experiments
     with open(output_dir / "config.yaml", 'w') as f:
         f.write(args_text)
-    if args.resume:
-        if args.resume.startswith('https'):
-            checkpoint = torch.hub.load_state_dict_from_url(
-                args.resume, map_location='cpu', check_hash=True)
-        else:
-            checkpoint = torch.load(args.resume, map_location='cpu')
-        model_without_ddp.load_state_dict(checkpoint['model'])
-        if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
-            optimizer.load_state_dict(checkpoint['optimizer'])
-            lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
-            args.start_epoch = checkpoint['epoch'] + 1
-            if 'scaler' in checkpoint:
-                loss_scaler.load_state_dict(checkpoint['scaler'])
-            if args.model_ema:
-                utils._load_checkpoint_for_ema(model_ema, checkpoint['model_ema'])
-
+        
     retrain_config = None
     if args.mode == 'retrain' and "RETRAIN" in cfg:
         retrain_config = {'layer_num': cfg.RETRAIN.DEPTH, 'embed_dim': [cfg.RETRAIN.EMBED_DIM]*cfg.RETRAIN.DEPTH,
@@ -472,7 +457,7 @@ def main(args):
         sampled_config['num_heads'] = num_heads
         sampled_config['embed_dim'] = [embed_dim]*depth
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, epoch = epoch)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router_gate, writer = writer, epoch = 0)
             
         print(f"{i}'th accuracy:\t{test_stats['acc1']:.1f}%")
         subnet_accuracies.append(test_stats['acc1'])
