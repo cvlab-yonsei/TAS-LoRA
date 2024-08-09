@@ -452,7 +452,7 @@ def main(args):
         print('*' * 20)
 
 
-        train_stats = train_one_epoch_lora(
+        T, train_stats = train_one_epoch_lora(
             model, criterion, data_loader_train,
             optimizer, device, epoch, loss_scaler,
             args.clip_grad, model_ema, mixup_fn,
@@ -479,7 +479,7 @@ def main(args):
                     'Router': Router_gate.state_dict()
                 }, checkpoint_path)
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T)
 
             
         print(f"Accuracy of the network on the {len(dataset_val)} test images: {test_stats['acc1']:.1f}%")
@@ -496,8 +496,8 @@ def main(args):
                 f.write(json.dumps(log_stats) + "\n")
 
         if epoch % 5 ==0:
-            evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, args = args)
-            
+            evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args)
+
     total_time = time.time() - start_time
     total_time_str = str(datetime.timedelta(seconds=int(total_time)))
     print('Training time {}'.format(total_time_str))

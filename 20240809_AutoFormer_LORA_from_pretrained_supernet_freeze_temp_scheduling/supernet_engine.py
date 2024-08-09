@@ -252,7 +252,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()
     print("Averaged stats:", metric_logger)
-    return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+    return T, {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 @torch.no_grad()
 def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None):
@@ -303,7 +303,7 @@ def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', r
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 @torch.no_grad()
-def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None):
+def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1):
     criterion = torch.nn.CrossEntropyLoss()
 
     metric_logger = utils.MetricLogger(delimiter="  ")
@@ -324,7 +324,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
         model_module = unwrap_model(model)
         model_module.set_sample_config(config=config)
 
-        expert_weights = Router(preprocess_config(config, choices, device))
+        expert_weights = Router(preprocess_config(config, choices, device), T)
         model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
 
 
@@ -363,7 +363,7 @@ def decode_cand_tuple(cand_tuple):
 
 
 @torch.no_grad()
-def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, writer = None, args = None):
+def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None):
     cands = []
     cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
     cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
@@ -381,7 +381,7 @@ def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mod
         sampled_config['num_heads'] = num_heads
         sampled_config['embed_dim'] = [embed_dim]*depth
 
-        test_stats = evaluate_lora(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router)
+        test_stats = evaluate_lora(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router, T = T)
 
         if writer is not None:
             writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], 0)
