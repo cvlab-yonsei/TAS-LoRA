@@ -317,7 +317,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
         # print(config)
         model_module.set_sample_config(config=config)
         
-        expert_weights = Router(preprocess_config(config, choices, device))
+        expert_weights = Router(preprocess_config(config, choices, device), T)
         model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
     else:
         config = retrain_config
