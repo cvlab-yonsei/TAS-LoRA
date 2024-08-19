@@ -218,6 +218,8 @@ def replace_with_lora(model, rank=[]):
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
 
+    model.head = MixtureOfLoRA_for_linear(model.head, rank)
+
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
     for name, module in model.named_modules():
@@ -496,7 +498,7 @@ def main(args):
                 f.write(json.dumps(log_stats) + "\n")
 
         if epoch % 5 ==0:
-            evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args)
+            evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args, epoch = epoch)
 
     total_time = time.time() - start_time
     total_time_str = str(datetime.timedelta(seconds=int(total_time)))

@@ -363,7 +363,7 @@ def decode_cand_tuple(cand_tuple):
 
 
 @torch.no_grad()
-def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None):
+def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None, epoch = 0):
     cands = []
     cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
     cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
@@ -384,7 +384,7 @@ def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mod
         test_stats = evaluate_lora(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router, T = T)
 
         if writer is not None:
-            writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], 0)
+            writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], epoch)
             print('subnet {}: {}%'.format(i, test_stats['acc1']))
 
     
