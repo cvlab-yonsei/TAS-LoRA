@@ -33,11 +33,5 @@ class FourierEmbedder(nn.Module):
         
         return encoded
 
-# Example usage
-input_dim = 14
-pos_enc = PositionalEncoding(num_encoding_functions=10)
-coords = torch.randn(input_dim)  # Example input with dimension 14 and no batch
-encoded_coords = pos_enc(coords)
-print(encoded_coords.shape)  # Should print torch.Size([294])
 
         

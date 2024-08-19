@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
-from fourier_embedder import FourierEmbedder
+from .fourier_embedder import FourierEmbedder
 
 class base_MLP(nn.Module):
     def __init__(self, input_dim, output_dim, hidden_dim=128):
