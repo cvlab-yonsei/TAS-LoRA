@@ -198,6 +198,8 @@ def get_args_parser():
     parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
     parser.add_argument('--router_temp_max', type = float, default = 1.0)
     parser.add_argument('--router_temp_min', type = float, default = 1.0)
+    parser.add_argument('--num_layers', type = int, default = 2)
+    parser.add_argument('--hidden_dim', type = int, default = 128)
 
 
     return parser
@@ -415,7 +417,8 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=5, hidden_dim=256, num_experts = 5).to(device)
+    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=args.num_layers, hidden_dim=args.hidden_dim, num_experts = 5).to(device)
+    print(Router_gate)
 
     ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])
