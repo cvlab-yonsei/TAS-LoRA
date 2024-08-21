@@ -36,7 +36,7 @@ class Router(nn.Module):
         self.aggregator = base_MLP(input_dim = output_dim , output_dim = num_experts, hidden_dim = 128)
 
         
-    def forward(self, config):
+    def forward(self, config, T):
         # config = {'mlp_ratio': [0.1, 0.2, 0.3], 'num_heads': [1, 2, 3], 'embed_dim': [1, 2, 3]}
         mlp_ratio = self.mlp_ratio_encoder(config['mlp_ratio'])
         num_heads = self.num_heads_encoder(config['num_heads'])
@@ -46,6 +46,6 @@ class Router(nn.Module):
         # x = torch.relu(x)
         x = self.aggregator(x)
         
-        x = torch.softmax(x, dim=-1)
+        x = torch.softmax(x/T, dim=-1)
         # print(x)
         return x

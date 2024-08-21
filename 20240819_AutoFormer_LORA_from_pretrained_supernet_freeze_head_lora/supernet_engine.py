@@ -142,7 +142,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
                     device: torch.device, epoch: int, loss_scaler, max_norm: float = 0,
                     model_ema: Optional[ModelEma] = None, mixup_fn: Optional[Mixup] = None,
                     amp: bool = True, teacher_model: torch.nn.Module = None,
-                    teach_loss: torch.nn.Module = None, choices=None, mode='super', retrain_config=None, Router = None):
+                    teach_loss: torch.nn.Module = None, choices=None, mode='super', retrain_config=None, Router = None, writer = None, args = None):
     model.train()
     criterion.train()
 
@@ -153,16 +153,26 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
     metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
     header = 'Epoch: [{}]'.format(epoch)
     print_freq = 10
+
+    args.T_min = args.router_temp_min
+    args.T_max = args.router_temp_max
+
     if mode == 'retrain':
         config = retrain_config
         model_module = unwrap_model(model)
         print(config)
         model_module.set_sample_config(config=config)
         print(model_module.get_sampled_params_numel(config))
-
+    
+    _iter = 0
     for samples, targets in metric_logger.log_every(data_loader, print_freq, header):
         samples = samples.to(device, non_blocking=True)
         targets = targets.to(device, non_blocking=True)
+
+        curr_iter = epoch * len(data_loader) + _iter
+
+        # T_max at the beginning and T_min at the end
+        T = args.T_max - (args.T_max - args.T_min) * curr_iter / (args.epochs * len(data_loader))
 
         # sample random config
         if mode == 'super':
@@ -172,8 +182,19 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
             # print(config)
             model_module.set_sample_config(config=config)
             
-            expert_weights = Router(preprocess_config(config, choices, device))
+            expert_weights = Router(preprocess_config(config, choices, device), T)
             model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
+
+            if curr_iter % 100 == 0 and writer is not None:
+                avg_moe_weight = (expert_weights.cpu() * torch.tensor([0,1,2,3,4])).sum().detach().numpy() # moe weight가 평균적으로 어떤 position에 있는지
+                writer.add_scalar('moe_weight/avg_moe_weight', avg_moe_weight, curr_iter)
+                writer.add_scalar('moe_weight/expert_0', expert_weights[0], curr_iter)
+                writer.add_scalar('moe_weight/expert_1', expert_weights[1], curr_iter)
+                writer.add_scalar('moe_weight/expert_2', expert_weights[2], curr_iter)
+                writer.add_scalar('moe_weight/expert_3', expert_weights[3], curr_iter)
+                writer.add_scalar('moe_weight/expert_4', expert_weights[4], curr_iter)
+                writer.add_scalar('moe_weight/T', T, curr_iter)
+
 
         elif mode == 'retrain':
             config = retrain_config
@@ -226,10 +247,12 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
         metric_logger.update(loss=loss_value)
         metric_logger.update(lr=optimizer.param_groups[0]["lr"])
 
+        _iter += 1
+
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()
     print("Averaged stats:", metric_logger)
-    return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+    return T, {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 @torch.no_grad()
 def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None):
@@ -280,7 +303,7 @@ def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', r
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 @torch.no_grad()
-def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None):
+def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1):
     criterion = torch.nn.CrossEntropyLoss()
 
     metric_logger = utils.MetricLogger(delimiter="  ")
@@ -294,14 +317,14 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
         # print(config)
         model_module.set_sample_config(config=config)
         
-        expert_weights = Router(preprocess_config(config, choices, device))
+        expert_weights = Router(preprocess_config(config, choices, device), T)
         model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
     else:
         config = retrain_config
         model_module = unwrap_model(model)
         model_module.set_sample_config(config=config)
 
-        expert_weights = Router(preprocess_config(config, choices, device))
+        expert_weights = Router(preprocess_config(config, choices, device), T)
         model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
 
 
@@ -333,3 +356,36 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
           .format(top1=metric_logger.acc1, top5=metric_logger.acc5, losses=metric_logger.loss))
 
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+
+def decode_cand_tuple(cand_tuple):
+    depth = cand_tuple[0]
+    return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
+
+
+@torch.no_grad()
+def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None, epoch = 0):
+    cands = []
+    cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
+    cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
+    cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216))
+    cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 216))
+    cands.append((13, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
+    cands.append((13, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 240))
+
+    subnet_accuracies = []
+    for i, cand in enumerate(cands):
+        depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
+        sampled_config = {}
+        sampled_config['layer_num'] = depth
+        sampled_config['mlp_ratio'] = mlp_ratio
+        sampled_config['num_heads'] = num_heads
+        sampled_config['embed_dim'] = [embed_dim]*depth
+
+        test_stats = evaluate_lora(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router, T = T)
+
+        if writer is not None:
+            writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], epoch)
+            print('subnet {}: {}%'.format(i, test_stats['acc1']))
+
+    
+
