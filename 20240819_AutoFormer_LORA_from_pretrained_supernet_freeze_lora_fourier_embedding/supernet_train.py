@@ -196,8 +196,8 @@ def get_args_parser():
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
     parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
-    parser.add_argument('--router_temp_max', type = float, default = 2.0)
-    parser.add_argument('--router_temp_min', type = float, default = 0.3)
+    parser.add_argument('--router_temp_max', type = float, default = 1.0)
+    parser.add_argument('--router_temp_min', type = float, default = 1.0)
 
 
     return parser
