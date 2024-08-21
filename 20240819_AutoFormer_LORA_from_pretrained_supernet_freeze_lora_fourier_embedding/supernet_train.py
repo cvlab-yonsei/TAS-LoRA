@@ -14,7 +14,7 @@ from timm.scheduler import create_scheduler
 from timm.optim import create_optimizer
 from timm.utils import NativeScaler
 from lib.datasets import build_dataset
-from supernet_engine import train_one_epoch, train_one_epoch_lora, evaluate, evaluate_lora
+from supernet_engine import train_one_epoch, train_one_epoch_lora, evaluate, evaluate_lora, evaluate_lora_6archs
 from lib.samplers import RASampler
 from lib import utils
 from lib.config import cfg, update_config_from_file
@@ -27,6 +27,9 @@ from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
 import torch.nn as nn 
 from model.module.router import Router
+
+import os
+from torch.utils.tensorboard import SummaryWriter
 
 
 def get_args_parser():
@@ -192,7 +195,9 @@ def get_args_parser():
     # parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
-    parser.add_argument('--lora_ranks', type = int, nargs='+', default = [4, 8, 16, 32, 64])
+    parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
+    parser.add_argument('--router_temp_max', type = float, default = 2.0)
+    parser.add_argument('--router_temp_min', type = float, default = 0.3)
 
 
     return parser
@@ -212,6 +217,8 @@ def replace_with_lora(model, rank=[]):
 
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+
+    model.head = MixtureOfLoRA_for_linear(model.head, rank)
 
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
@@ -370,6 +377,13 @@ def main(args):
 
     if not output_dir.exists():
         output_dir.mkdir(parents=True)
+
+
+    if utils.get_rank() == 0:
+        writer = SummaryWriter(output_dir)
+    else:
+        writer = None
+    
     # save config for later experiments
     with open(output_dir / "config.yaml", 'w') as f:
         f.write(args_text)
@@ -440,13 +454,13 @@ def main(args):
         print('*' * 20)
 
 
-        train_stats = train_one_epoch_lora(
+        T, train_stats = train_one_epoch_lora(
             model, criterion, data_loader_train,
             optimizer, device, epoch, loss_scaler,
             args.clip_grad, model_ema, mixup_fn,
             amp=args.amp, teacher_model=teacher_model,
             teach_loss=teacher_loss,
-            choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate
+            choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, args= args
         )
 
             
@@ -467,7 +481,8 @@ def main(args):
                     'Router': Router_gate.state_dict()
                 }, checkpoint_path)
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T)
+
             
         print(f"Accuracy of the network on the {len(dataset_val)} test images: {test_stats['acc1']:.1f}%")
         max_accuracy = max(max_accuracy, test_stats["acc1"])
@@ -482,10 +497,14 @@ def main(args):
             with (output_dir / "log.txt").open("a") as f:
                 f.write(json.dumps(log_stats) + "\n")
 
+        if epoch % 5 ==0:
+            evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args, epoch = epoch)
+
     total_time = time.time() - start_time
     total_time_str = str(datetime.timedelta(seconds=int(total_time)))
     print('Training time {}'.format(total_time_str))
 
+    evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args, epoch = epoch)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser('AutoFormer training and evaluation script', parents=[get_args_parser()])

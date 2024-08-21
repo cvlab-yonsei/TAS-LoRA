@@ -62,7 +62,7 @@ remode: pixel
 repeated_aug: true
 reprob: 0.25
 resplit: false
-resume: weights/Autoformer_t_tas_lora_supernet_freeze_1_16.pth
+resume: /home/data_jm/TAS-LORA/20240819_AutoFormer_LORA_from_pretrained_supernet_freeze_head_lora_fourier_embedding/results/train/Autoformer_t_tas_lora_supernet_freeze_head_lora_fourier_embed_1_16/checkpoint.pth
 router_lr: 0.0005
 rpe_type: bias
 sched: cosine
