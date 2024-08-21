@@ -218,7 +218,6 @@ def replace_with_lora(model, rank=[]):
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
 
-    model.head = MixtureOfLoRA_for_linear(model.head, rank)
 
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
