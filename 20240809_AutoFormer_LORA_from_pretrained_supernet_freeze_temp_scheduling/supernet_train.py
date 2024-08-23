@@ -218,7 +218,7 @@ def replace_with_lora(model, rank=[]):
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
 
-    model.head = MixtureOfLoRA_for_linear(model.head, rank)
+    # model.head = MixtureOfLoRA_for_linear(model.head, rank)
 
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
@@ -416,7 +416,7 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = len(args.lora_ranks)).to(device)
 
     ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])
