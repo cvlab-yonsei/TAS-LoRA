@@ -422,7 +422,7 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(input_dim = 14, output_dim = 128, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
 
     ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])
@@ -432,7 +432,7 @@ def main(args):
         param.requires_grad = False
 
     optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model, rank = args.lora_ranks)
+    replace_with_lora(model_without_ddp, rank = args.lora_ranks)
     print(args.lora_ranks)
     model = model.to(device)
 

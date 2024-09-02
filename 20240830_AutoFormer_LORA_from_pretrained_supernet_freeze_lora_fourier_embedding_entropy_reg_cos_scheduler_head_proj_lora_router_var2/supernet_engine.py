@@ -12,6 +12,7 @@ import random
 import time
 
 
+# Normalize 안한 버젼!!!
 def preprocess_config(config, choices, device):
     # 평균과 표준편차 계산
     means = {key: np.mean(value) for key, value in choices.items()}
@@ -21,7 +22,7 @@ def preprocess_config(config, choices, device):
     normalized_config = {}
     for key, value in config.items():
         if key in means:
-            normalized_values = [(x - means[key]) / stds[key] for x in value]
+            normalized_values = [x for x in value]
             # 길이가 14보다 짧으면 0으로 패딩
             if len(normalized_values) < 14:
                 normalized_values += [0] * (14 - len(normalized_values))

@@ -15,12 +15,15 @@ class base_MLP(nn.Module):
             [nn.Linear(input_dim, hidden_dim)]
             + [nn.Linear(hidden_dim, output_dim)]
         )
+        # self.bn1 = nn.BatchNorm1d(hidden_dim)
+
 
     def forward(self, x):
         for i in range(len(self.layers)-1):
             # print(x.dtype)
             # print(self.layers[i].weight.dtype)
             x = self.layers[i](x)
+            # x = self.bn1(x)
             x = torch.relu(x)
         x = self.layers[-1](x)
         return x

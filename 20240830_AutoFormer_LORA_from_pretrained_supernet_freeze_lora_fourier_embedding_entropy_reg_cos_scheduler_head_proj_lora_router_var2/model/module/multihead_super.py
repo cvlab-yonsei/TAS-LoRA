@@ -120,6 +120,7 @@ class AttentionSuper(nn.Module):
 
     def set_expert_weights(self, expert_weights):
         self.qkv.expert_weights = expert_weights
+        self.proj.expert_weights = expert_weights
 
 
     def get_complexity(self, sequence_length):

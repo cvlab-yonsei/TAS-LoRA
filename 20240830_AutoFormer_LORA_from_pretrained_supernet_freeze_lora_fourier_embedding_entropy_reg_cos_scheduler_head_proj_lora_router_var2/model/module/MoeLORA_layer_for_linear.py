@@ -79,6 +79,7 @@ class MixtureOfLoRA_for_linear(nn.Module):
 
         # Calculate weighted sum of the lora_weights
         weighted_lora_weight = torch.zeros_like(lora_weights[0])
+        # print(expert_weights, lora_weights)
         for i in range(self.num_experts):
             # print(expert_weights[i].shape, lora_weights[i].shape)
             # print(expert_weights[i])
