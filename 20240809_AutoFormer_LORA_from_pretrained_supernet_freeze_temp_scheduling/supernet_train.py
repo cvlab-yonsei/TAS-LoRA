@@ -198,6 +198,7 @@ def get_args_parser():
     parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
     parser.add_argument('--router_temp_max', type = float, default = 2.0)
     parser.add_argument('--router_temp_min', type = float, default = 0.3)
+    parser.add_argument('--supernet_path', type = str, default = './output/checkpoint.pth')
 
 
     return parser
@@ -418,7 +419,8 @@ def main(args):
 
     Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = len(args.lora_ranks)).to(device)
 
-    ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
+    ckpt = torch.load(args.supernet_path, map_location='cpu')
+    print('hi')
     model_without_ddp.load_state_dict(ckpt['model'])
 
     # Freeze model parameters
