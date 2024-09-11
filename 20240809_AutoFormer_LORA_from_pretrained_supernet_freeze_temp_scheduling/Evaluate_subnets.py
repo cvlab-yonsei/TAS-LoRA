@@ -414,7 +414,7 @@ def main(args):
         param.requires_grad = False
 
     optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model, rank = [1,2,4,8,16])
     model = model.to(device)
 
     add_lora_optimizer_params(optimizer, model, Router_gate, args)

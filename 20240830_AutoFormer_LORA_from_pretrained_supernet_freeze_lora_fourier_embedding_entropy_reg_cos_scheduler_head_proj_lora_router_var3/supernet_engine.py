@@ -10,6 +10,7 @@ from timm.utils import accuracy, ModelEma
 from lib import utils
 import random
 import time
+import copy
 
 
 # Normalize 안한 버젼!!!
@@ -19,13 +20,15 @@ def preprocess_config(config, choices, device):
     stds = {key: np.std(value) for key, value in choices.items()}
 
     # config 값을 normalize하고 길이 14로 패딩
-    normalized_config = {}
+    normalized_config = {}   
     for key, value in config.items():
         if key in means:
-            normalized_values = [x for x in value]
+            value_ = copy.deepcopy(value)
             # 길이가 14보다 짧으면 0으로 패딩
-            if len(normalized_values) < 14:
-                normalized_values += [0] * (14 - len(normalized_values))
+            if len(value) < 14:
+                value_ = value_ + [0] * (14 - len(value))
+            normalized_values = [(x - means[key]) / stds[key] for x in value_]
+
             normalized_config[key] = normalized_values
         else:
             normalized_config[key] = value
