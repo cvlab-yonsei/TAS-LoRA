@@ -597,7 +597,7 @@ def main(args):
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model, rank = [1,2,4,8,16])
     model = model.to(device)
 
     if args.resume:
