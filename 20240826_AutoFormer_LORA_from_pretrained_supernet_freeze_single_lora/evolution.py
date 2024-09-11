@@ -507,6 +507,7 @@ def get_args_parser():
     parser.add_argument('--dist_url', default='tcp://127.0.0.1:23456', help='url used to set up distributed training')
     parser.add_argument('--amp', action='store_true')
     parser.add_argument('--no-amp', action='store_false', dest='amp')
+    parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
     parser.set_defaults(amp=True)
 
     return parser
@@ -591,13 +592,13 @@ def main(args):
         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
         model_without_ddp = model.module
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = len(args.lora_ranks)).to(device)
 
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model, rank = args.lora_ranks)
     model = model.to(device)
 
     if args.resume:
