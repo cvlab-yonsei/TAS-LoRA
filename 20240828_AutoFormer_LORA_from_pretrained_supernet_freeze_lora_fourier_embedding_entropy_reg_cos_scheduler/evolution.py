@@ -504,7 +504,7 @@ def get_args_parser():
     # distributed training parameters
     parser.add_argument('--world_size', default=1, type=int,
                         help='number of distributed processes')
-    parser.add_argument('--dist_url', default='tcp://127.0.0.1:23456', help='url used to set up distributed training')
+    parser.add_argument('--dist_url', default='tcp://127.0.0.1:23457', help='url used to set up distributed training')
     parser.add_argument('--amp', action='store_true')
     parser.add_argument('--no-amp', action='store_false', dest='amp')
     parser.set_defaults(amp=True)
@@ -597,7 +597,7 @@ def main(args):
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model, rank = [1,2,4,8,16])
     model = model.to(device)
 
     if args.resume:

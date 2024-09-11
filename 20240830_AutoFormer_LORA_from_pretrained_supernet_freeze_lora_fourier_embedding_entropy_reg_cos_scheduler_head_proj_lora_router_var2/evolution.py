@@ -60,6 +60,10 @@ def replace_with_lora(model, rank=[]):
 
             elif hasattr(module, 'qkv') and isinstance(module.qkv, qkv_super):
                 module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank)
+                
+            if hasattr(module, 'proj'):
+                module.proj = MixtureOfLoRA_for_linear(module.proj, rank)
+                print('add proj')
 
         if isinstance(module, TransformerEncoderLayer):
             if hasattr(module, 'fc1') and isinstance(module.fc1, LinearSuper):
@@ -67,6 +71,8 @@ def replace_with_lora(model, rank=[]):
 
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+
+    model.head = MixtureOfLoRA_for_linear(model.head, rank)
 
 class EvolutionSearcher(object):
 
@@ -504,7 +510,7 @@ def get_args_parser():
     # distributed training parameters
     parser.add_argument('--world_size', default=1, type=int,
                         help='number of distributed processes')
-    parser.add_argument('--dist_url', default='tcp://127.0.0.1:23456', help='url used to set up distributed training')
+    parser.add_argument('--dist_url', default='tcp://127.0.0.1:23455', help='url used to set up distributed training')
     parser.add_argument('--amp', action='store_true')
     parser.add_argument('--no-amp', action='store_false', dest='amp')
     parser.set_defaults(amp=True)
@@ -591,13 +597,13 @@ def main(args):
         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
         model_without_ddp = model.module
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(input_dim = 14, output_dim = 128, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
 
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model_without_ddp, rank = [1,2,4,8,16])
     model = model.to(device)
 
     if args.resume:
