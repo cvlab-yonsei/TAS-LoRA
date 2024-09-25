@@ -67,7 +67,8 @@ class CosineLRScheduler(Scheduler):
 
     def _get_lr(self, t):
         if t < self.warmup_t:
-            lrs = [self.warmup_lr_init + t * s for s in self.warmup_steps]
+            # lrs = [self.warmup_lr_init + t * s for s in self.warmup_steps]
+            lrs = [self.warmup_lr_init for _ in self.base_values]
         else:
             if self.warmup_prefix:
                 t = t - self.warmup_t

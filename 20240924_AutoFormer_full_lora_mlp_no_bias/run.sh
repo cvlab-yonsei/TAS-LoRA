@@ -1,4 +1,4 @@
-for router_lr in 5e-6
+for router_lr in 5e-4
 do 
     for router_warmup_epochs in 5
     do
