@@ -195,6 +195,9 @@ def get_args_parser():
     # parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
+    parser.add_argument('--router_warmup_epochs', type = int, default = 0)
+    parser.add_argument('--router_warmup_lr', type = float, default = 1e-6)
+
     parser.add_argument('--lora_ranks', type = int, nargs='+', default = [1,2,4,8,16])
     parser.add_argument('--router_temp_max', type = float, default = 1.0)
     parser.add_argument('--router_temp_min', type = float, default = 1.0)
@@ -243,10 +246,42 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
 
+def create_router_optimizer_and_scheduler(args, Router):
     router_params = []
     router_params += list(Router.parameters())
-    optimizer.add_param_group({'params': router_params, 'lr': args.router_lr})
-    print(router_params)
+
+    router_optimizer_cfg = {
+    'opt': 'adamw',
+    'lr': args.router_lr,
+    'weight_decay': 0.0,
+    'opt_betas': args.opt_betas,
+    'clip_grad': args.clip_grad,
+    'momentum': args.momentum,
+    'opt_eps': args.opt_eps,
+}
+
+    router_optimizer = create_optimizer(router_optimizer_cfg, Router)
+
+    router_scheduler_cfg = {
+    'sched': args.sched,
+    'lr_noise': args.lr_noise,
+    'lr_noise_pct': args.lr_noise_pct,
+    'lr_noise_std': args.lr_noise_std,
+    'lr_noise_std': args.lr_noise_std,
+    'warmup_lr': args.router_warmup_lr,
+    'min_lr': args.min_lr,
+    'lr_power': args.lr_power,
+    'decay_epochs': args.decay_epochs,
+    'warmup_epochs': args.router_warmup_epochs,
+    'cooldown_epochs': args.cooldown_epochs,
+    'patience_epochs': args.patience_epochs,
+    'decay_rate': args.decay_rate,
+    'seed': args.seed,
+    }
+
+    router_scheduler, _ = create_scheduler(router_scheduler_cfg, router_optimizer)
+
+    return router_optimizer, router_scheduler
 
 
         
@@ -440,6 +475,11 @@ def main(args):
     add_lora_optimizer_params(optimizer, model, Router_gate, args)
     lr_scheduler, _ = create_scheduler(args, optimizer)
 
+    router_optimizer, router_scheduler = create_router_optimizer_and_scheduler(args, Router_gate)
+
+    optimizers = [optimizer, router_optimizer]
+    schedulers = [lr_scheduler, router_scheduler]
+
     
     for i, param_group in enumerate(optimizer.param_groups):
         print(f"Parameter group {i}:")
@@ -471,7 +511,7 @@ def main(args):
 
         T, train_stats = train_one_epoch_lora(
             model, criterion, data_loader_train,
-            optimizer, device, epoch, loss_scaler,
+            optimizers, device, epoch, loss_scaler,
             args.clip_grad, model_ema, mixup_fn,
             amp=args.amp, teacher_model=teacher_model,
             teach_loss=teacher_loss,
@@ -479,8 +519,8 @@ def main(args):
         )
 
             
-
-        lr_scheduler.step(epoch)
+        for scheduler in schedulers:
+            scheduler.step(epoch)
 
         if args.output_dir:
             checkpoint_paths = [output_dir / 'checkpoint.pth']

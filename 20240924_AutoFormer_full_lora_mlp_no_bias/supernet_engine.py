@@ -47,102 +47,103 @@ def sample_configs(choices):
     config['layer_num'] = depth
     return config
 
-def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
-                    data_loader: Iterable, optimizer: torch.optim.Optimizer,
-                    device: torch.device, epoch: int, loss_scaler, max_norm: float = 0,
-                    model_ema: Optional[ModelEma] = None, mixup_fn: Optional[Mixup] = None,
-                    amp: bool = True, teacher_model: torch.nn.Module = None,
-                    teach_loss: torch.nn.Module = None, choices=None, mode='super', retrain_config=None):
-    model.train()
-    criterion.train()
+# def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
+#                     data_loader: Iterable, optimizers,
+#                     device: torch.device, epoch: int, loss_scaler, max_norm: float = 0,
+#                     model_ema: Optional[ModelEma] = None, mixup_fn: Optional[Mixup] = None,
+#                     amp: bool = True, teacher_model: torch.nn.Module = None,
+#                     teach_loss: torch.nn.Module = None, choices=None, mode='super', retrain_config=None):
+#     model.train()
+#     criterion.train()
 
-    # set random seed
-    random.seed(epoch)
+#     # set random seed
+#     random.seed(epoch)
 
-    metric_logger = utils.MetricLogger(delimiter="  ")
-    metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
-    header = 'Epoch: [{}]'.format(epoch)
-    print_freq = 10
-    if mode == 'retrain':
-        config = retrain_config
-        model_module = unwrap_model(model)
-        print(config)
-        model_module.set_sample_config(config=config)
-        print(model_module.get_sampled_params_numel(config))
+#     metric_logger = utils.MetricLogger(delimiter="  ")
+#     metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
+#     header = 'Epoch: [{}]'.format(epoch)
+#     print_freq = 10
+#     if mode == 'retrain':
+#         config = retrain_config
+#         model_module = unwrap_model(model)
+#         print(config)
+#         model_module.set_sample_config(config=config)
+#         print(model_module.get_sampled_params_numel(config))
 
-    for samples, targets in metric_logger.log_every(data_loader, print_freq, header):
-        samples = samples.to(device, non_blocking=True)
-        targets = targets.to(device, non_blocking=True)
+#     for samples, targets in metric_logger.log_every(data_loader, print_freq, header):
+#         samples = samples.to(device, non_blocking=True)
+#         targets = targets.to(device, non_blocking=True)
 
-        # sample random config
-        if mode == 'super':
-            # print(choices)
-            config = sample_configs(choices=choices)
-            model_module = unwrap_model(model)
-            # print(config)
-            model_module.set_sample_config(config=config)
-        elif mode == 'retrain':
-            config = retrain_config
-            model_module = unwrap_model(model)
-            model_module.set_sample_config(config=config)
-        if mixup_fn is not None:
-            samples, targets = mixup_fn(samples, targets)
-        if amp:
-            with torch.cuda.amp.autocast():
-                if teacher_model:
-                    with torch.no_grad():
-                        teach_output = teacher_model(samples)
-                    _, teacher_label = teach_output.topk(1, 1, True, True)
-                    outputs = model(samples)
-                    loss = 1/2 * criterion(outputs, targets) + 1/2 * teach_loss(outputs, teacher_label.squeeze())
-                else:
-                    outputs = model(samples)
-                    loss = criterion(outputs, targets)
-        else:
-            outputs = model(samples)
-            if teacher_model:
-                with torch.no_grad():
-                    teach_output = teacher_model(samples)
-                _, teacher_label = teach_output.topk(1, 1, True, True)
-                loss = 1 / 2 * criterion(outputs, targets) + 1 / 2 * teach_loss(outputs, teacher_label.squeeze())
-            else:
-                loss = criterion(outputs, targets)
+#         # sample random config
+#         if mode == 'super':
+#             # print(choices)
+#             config = sample_configs(choices=choices)
+#             model_module = unwrap_model(model)
+#             # print(config)
+#             model_module.set_sample_config(config=config)
+#         elif mode == 'retrain':
+#             config = retrain_config
+#             model_module = unwrap_model(model)
+#             model_module.set_sample_config(config=config)
+#         if mixup_fn is not None:
+#             samples, targets = mixup_fn(samples, targets)
+#         if amp:
+#             with torch.cuda.amp.autocast():
+#                 if teacher_model:
+#                     with torch.no_grad():
+#                         teach_output = teacher_model(samples)
+#                     _, teacher_label = teach_output.topk(1, 1, True, True)
+#                     outputs = model(samples)
+#                     loss = 1/2 * criterion(outputs, targets) + 1/2 * teach_loss(outputs, teacher_label.squeeze())
+#                 else:
+#                     outputs = model(samples)
+#                     loss = criterion(outputs, targets)
+#         else:
+#             outputs = model(samples)
+#             if teacher_model:
+#                 with torch.no_grad():
+#                     teach_output = teacher_model(samples)
+#                 _, teacher_label = teach_output.topk(1, 1, True, True)
+#                 loss = 1 / 2 * criterion(outputs, targets) + 1 / 2 * teach_loss(outputs, teacher_label.squeeze())
+#             else:
+#                 loss = criterion(outputs, targets)
 
-        loss_value = loss.item()
+#         loss_value = loss.item()
 
-        if not math.isfinite(loss_value):
-            print("Loss is {}, stopping training".format(loss_value))
-            sys.exit(1)
+#         if not math.isfinite(loss_value):
+#             print("Loss is {}, stopping training".format(loss_value))
+#             sys.exit(1)
 
-        optimizer.zero_grad()
+#         optimizer.zero_grad()
 
-        # this attribute is added by timm on one optimizer (adahessian)
-        if amp:
-            is_second_order = hasattr(optimizer, 'is_second_order') and optimizer.is_second_order
-            loss_scaler(loss, optimizer, clip_grad=max_norm,
-                    parameters=model.parameters(), create_graph=is_second_order)
-        else:
-            loss.backward()
-            optimizer.step()
+#         # this attribute is added by timm on one optimizer (adahessian)
+#         if amp:
+#             is_second_order = hasattr(optimizer, 'is_second_order') and optimizer.is_second_order
+#             loss_scaler(loss, optimizer, clip_grad=max_norm,
+#                     parameters=model.parameters(), create_graph=is_second_order)
+#         else:
+#             loss.backward()
+#             optimizer.step()
 
-        torch.cuda.synchronize()
-        if model_ema is not None:
-            model_ema.update(model)
+#         torch.cuda.synchronize()
+#         if model_ema is not None:
+#             model_ema.update(model)
 
-        metric_logger.update(loss=loss_value)
-        metric_logger.update(lr=optimizer.param_groups[0]["lr"])
+#         metric_logger.update(loss=loss_value)
+#         metric_logger.update(lr=optimizer.param_groups[0]["lr"])
 
-    # gather the stats from all processes
-    metric_logger.synchronize_between_processes()
-    print("Averaged stats:", metric_logger)
-    return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+#     # gather the stats from all processes
+#     metric_logger.synchronize_between_processes()
+#     print("Averaged stats:", metric_logger)
+#     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
 def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
-                    data_loader: Iterable, optimizer: torch.optim.Optimizer,
+                    data_loader: Iterable, optimizers,
                     device: torch.device, epoch: int, loss_scaler, max_norm: float = 0,
                     model_ema: Optional[ModelEma] = None, mixup_fn: Optional[Mixup] = None,
                     amp: bool = True, teacher_model: torch.nn.Module = None,
                     teach_loss: torch.nn.Module = None, choices=None, mode='super', retrain_config=None, Router = None, writer = None, args = None):
+    
     model.train()
     criterion.train()
 
@@ -150,7 +151,8 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
     random.seed(epoch)
 
     metric_logger = utils.MetricLogger(delimiter="  ")
-    metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
+    metric_logger.add_meter('lr0', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
+    metric_logger.add_meter('lr1', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
     header = 'Epoch: [{}]'.format(epoch)
     print_freq = 10
 
@@ -229,23 +231,30 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
             print("Loss is {}, stopping training".format(loss_value))
             sys.exit(1)
 
-        optimizer.zero_grad()
+        for optimizer in optimizers:
+            optimizer.zero_grad()
 
         # this attribute is added by timm on one optimizer (adahessian)
         if amp:
-            is_second_order = hasattr(optimizer, 'is_second_order') and optimizer.is_second_order
-            loss_scaler(loss, optimizer, clip_grad=max_norm,
-                    parameters=model.parameters(), create_graph=is_second_order)
+            params = []
+            params += list(model.parameters())
+            params += list(Router.parameters())
+            is_second_order = hasattr(optimizers[0], 'is_second_order') and optimizers[0].is_second_order
+
+            loss_scaler(loss, optimizers, clip_grad=max_norm,
+                    parameters=params, create_graph=is_second_order)
         else:
             loss.backward()
-            optimizer.step()
+            for optimizer in optimizers:
+                optimizer.step()
 
         torch.cuda.synchronize()
         if model_ema is not None:
             model_ema.update(model)
 
         metric_logger.update(loss=loss_value)
-        metric_logger.update(lr=optimizer.param_groups[0]["lr"])
+        metric_logger.update(lr0=optimizers[0].param_groups[0]["lr"])
+        metric_logger.update(lr1=optimizers[1].param_groups[0]["lr"])
 
         _iter += 1
 

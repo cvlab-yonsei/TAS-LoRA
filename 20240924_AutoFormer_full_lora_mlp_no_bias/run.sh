@@ -1,5 +1,20 @@
-python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --mode super --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --epochs 100 --warmup-epochs 0 \
---output ./results/train/Autoformer_t_tas_full_lora_1_16_mlp_no_bias --batch-size 128 --num_workers 5 --lora_ranks 1 2 4 8 16 \
---supernet_pretrained_path ../autoformer_t_500ep.pth 
+for router_lr in 5e-5 1e-5 5e-6 1e-6
+do 
+    for router_warmup_epochs in 0
+    do
+        for router_warmup_lr in 0
+        do
+
+            python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train.py --data-path /dataset/ILSVRC2012 --gp \
+            --change_qk --relative_position --mode super --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --epochs 100 --warmup-epochs 0 \
+            --output ./results/train/Autoformer_t_tas_full_lora_1_16_mlp_no_bias_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr} \
+            --batch-size 128 --num_workers 5 --lora_ranks 1 2 4 8 16 \
+            --supernet_pretrained_path ../autoformer_t_500ep.pth \
+            --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr
+
+        done
+    done
+done
+
+
     
