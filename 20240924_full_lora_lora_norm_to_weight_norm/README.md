@@ -1,1 +1,1 @@
-QKV와 MLP 뿐 아니라 마지막 classifier까지 lora로
+head, proj 다 lora 적용한 상태 + lora의 norm을 weight norm과 맞춰줌.
