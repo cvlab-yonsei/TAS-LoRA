@@ -116,3 +116,4 @@ logs/
 *.pth
 *.pt
 __pycache__/
+!timm/*
