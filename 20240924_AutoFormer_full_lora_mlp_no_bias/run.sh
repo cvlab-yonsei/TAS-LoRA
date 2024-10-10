@@ -1,8 +1,8 @@
 for router_lr in 5e-4
 do 
-    for router_warmup_epochs in 0
+    for router_warmup_epochs in 5
     do
-        for router_warmup_lr in 0
+        for router_warmup_lr in 0 1e-6 1e-5 1e-4
         do
 
             python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train.py --data-path /dataset/ILSVRC2012 --gp \
