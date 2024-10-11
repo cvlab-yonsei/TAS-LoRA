@@ -1,4 +1,4 @@
-for router_lr in 5e-5 1e-5 5e-6 1e-6
+for router_lr in 5e-4
 do 
     for router_warmup_epochs in 0
     do
