@@ -1,0 +1,32 @@
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class Router(nn.Module):
+    def __init__(self, input_dim, hidden_dim, num_experts, num_layers):
+        """
+        input_dim: 각 레이어의 파라미터 (qkv-dim, mlp ratio, head num 등)의 차원
+        hidden_dim: LSTM의 hidden state 차원
+        num_experts: 선택할 expert의 개수
+        num_layers: LSTM 레이어 개수
+        """
+        super(Router, self).__init__()
+        
+        self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers = num_layers, batch_first=True)
+        self.fc = nn.Linear(hidden_dim, num_experts)  # Expert weight를 출력하기 위한 fully connected layer
+        
+    def forward(self, layer_inputs, T):
+        """
+        layer_inputs: 각 레이어의 파라미터 정보, shape: (batch_size, num_layers, input_dim)
+        """
+        # LSTM으로 layer sequence를 처리
+        lstm_out, (hn, cn) = self.lstm(layer_inputs)  # lstm_out의 shape: (batch_size, num_layers, hidden_dim)
+        
+        # 각 레이어마다 expert weight를 계산
+        expert_weights = self.fc(lstm_out)  # shape: (batch_size, num_layers, num_experts)
+        
+        # Softmax를 통해 확률 형태로 변환
+        expert_weights = torch.softmax(expert_weights/T, dim=-1)  # 각 레이어에서 expert weight를 확률로 변환
+        
+        return expert_weights
