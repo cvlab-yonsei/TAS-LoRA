@@ -204,6 +204,7 @@ def get_args_parser():
     parser.add_argument('--router_temp_min', type = float, default = 1.0)
     parser.add_argument('--supernet_pretrained_path', type = str, default = '')
     parser.add_argument('--alpha', type = float, default = 1.0)
+    parser.add_argument('--iterative_interval', type = int, default = 100)
 
 
 
