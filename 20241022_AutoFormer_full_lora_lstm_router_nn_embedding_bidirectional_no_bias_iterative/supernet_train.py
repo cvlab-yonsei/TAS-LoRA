@@ -205,6 +205,7 @@ def get_args_parser():
     parser.add_argument('--supernet_pretrained_path', type = str, default = '')
     parser.add_argument('--alpha', type = float, default = 1.0)
     parser.add_argument('--iterative_interval', type = int, default = 100)
+    parser.add_argument('--lora_interval_ratio', type = float, default = 0.5)
 
 
 

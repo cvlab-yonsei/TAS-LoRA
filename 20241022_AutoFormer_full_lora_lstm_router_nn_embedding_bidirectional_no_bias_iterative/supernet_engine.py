@@ -264,7 +264,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
 
         else:
             # Iterative training: update model and router alternatively every 100 iteration
-            if curr_iter % args.iterative_interval * 2 < args.iterative_interval:
+            if curr_iter % args.iterative_interval * 2 < int(args.iterative_interval * 2 * args.lora_interval_ratio):
                 for optimizer in optimizers:
                     optimizer.zero_grad()
 
