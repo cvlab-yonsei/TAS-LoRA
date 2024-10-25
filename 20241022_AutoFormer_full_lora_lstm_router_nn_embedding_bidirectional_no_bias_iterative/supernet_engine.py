@@ -271,7 +271,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
                 # this attribute is added by timm on one optimizer (adahessian)
                 if amp:
                     is_second_order = hasattr(optimizers[0], 'is_second_order') and optimizers[0].is_second_order
-                    loss_scaler(loss, optimizers, clip_grad=max_norm,
+                    loss_scaler(loss, optimizers[0], clip_grad=max_norm,
                             parameters=model.parameters(), create_graph=is_second_order)
                 else:
                     loss.backward()
@@ -283,7 +283,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
                 # this attribute is added by timm on one optimizer (adahessian)
                 if amp:
                     is_second_order = hasattr(optimizers[1], 'is_second_order') and optimizers[1].is_second_order
-                    loss_scaler(loss, optimizers, clip_grad=max_norm,
+                    loss_scaler(loss, optimizers[1], clip_grad=max_norm,
                             parameters=Router.parameters(), create_graph=is_second_order)
                 else:
                     loss.backward()

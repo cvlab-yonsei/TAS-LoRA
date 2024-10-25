@@ -39,6 +39,10 @@ class NativeScaler:
 
     def __call__(self, loss, optimizers, clip_grad=None, parameters=None, create_graph=False):
         self._scaler.scale(loss).backward(create_graph=create_graph)
+        # if optimizers is not list, convert it to list
+        if not isinstance(optimizers, list):
+            optimizers = [optimizers]
+            
         if clip_grad is not None:
             assert parameters is not None
             for optimizer in optimizers:
