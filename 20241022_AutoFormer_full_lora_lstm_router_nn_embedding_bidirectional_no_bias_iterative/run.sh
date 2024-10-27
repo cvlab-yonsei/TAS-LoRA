@@ -18,7 +18,7 @@ do
                         --batch-size 128 --num_workers 5 --lora_ranks 1 2 4 8 16 \
                         --supernet_pretrained_path ../autoformer_t_450ep.pth \
                         --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
-                        --lora_lr $lora_lr --iterative_interval $iterative_interval
+                        --lora_lr $lora_lr --iterative_interval $iterative_interval --lora_interval_ratio $lora_interval_ratio
 
                     done
                 done
