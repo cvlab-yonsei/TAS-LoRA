@@ -16,10 +16,10 @@ do
                 --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
                 --lora_lr $lora_lr --lora_interval_ratio $lora_interval_ratio
 
-                    done
                 done
             done
         done
+    done
     done
 done
 
