@@ -504,6 +504,7 @@ def main(args):
     total_time = time.time() - start_time
     total_time_str = str(datetime.timedelta(seconds=int(total_time)))
     print('Training time {}'.format(total_time_str))
+    evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args, epoch = epoch)
 
 
 if __name__ == '__main__':
