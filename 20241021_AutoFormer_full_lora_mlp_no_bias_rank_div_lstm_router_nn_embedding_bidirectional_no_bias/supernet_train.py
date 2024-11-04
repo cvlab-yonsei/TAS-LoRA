@@ -209,27 +209,27 @@ def get_args_parser():
 
     return parser
 
-def replace_with_lora(model, rank=[]):
+def replace_with_lora(model, rank=[], args = None):
     for name, module in model.named_modules():
         if isinstance(module, AttentionSuper):
             if hasattr(module, 'qkv') and isinstance(module.qkv, LinearSuper):
-                module.qkv = MixtureOfLoRA_for_linear(module.qkv, rank)
+                module.qkv = MixtureOfLoRA_for_linear(module.qkv, rank, args)
 
             elif hasattr(module, 'qkv') and isinstance(module.qkv, qkv_super):
-                module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank)
+                module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank, args)
                 
             if hasattr(module, 'proj'):
-                module.proj = MixtureOfLoRA_for_linear(module.proj, rank)
+                module.proj = MixtureOfLoRA_for_linear(module.proj, rank, args)
                 print('add proj')
 
         if isinstance(module, TransformerEncoderLayer):
             if hasattr(module, 'fc1') and isinstance(module.fc1, LinearSuper):
-                module.fc1 = MixtureOfLoRA_for_linear(module.fc1, rank)
+                module.fc1 = MixtureOfLoRA_for_linear(module.fc1, rank, args)
 
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
-                module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+                module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank, args)
 
-    model.head = MixtureOfLoRA_for_linear(model.head, rank)
+    model.head = MixtureOfLoRA_for_linear(model.head, rank, args)
 
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
@@ -473,7 +473,7 @@ def main(args):
         param.requires_grad = False
 
     optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model_without_ddp, rank = args.lora_ranks)
+    replace_with_lora(model_without_ddp, rank = args.lora_ranks, args = args)
     print(args.lora_ranks)
     model = model.to(device)
 

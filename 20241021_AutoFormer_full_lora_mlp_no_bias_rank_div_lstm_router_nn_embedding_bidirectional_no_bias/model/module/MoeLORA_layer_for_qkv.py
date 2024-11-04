@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import math
 
 class MixtureOfLoRA_for_qkv(nn.Module):
-    def __init__(self, original_layer, ranks):
+    def __init__(self, original_layer, ranks, args):
         super(MixtureOfLoRA_for_qkv, self).__init__()
         self.original_layer = original_layer
         self.ranks = ranks
@@ -17,7 +17,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             nn.Parameter(torch.randn(original_layer.out_features, rank)) for rank in ranks
         ])
 
-        self.alpha = 1.0
+        self.alpha = args.alpha
 
         # input_dim and output_dim indicate the current sampled size
         self.sample_in_dim = None
