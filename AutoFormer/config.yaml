@@ -24,7 +24,7 @@ drop_path: 0.1
 epochs: 30
 eval: false
 gp: true
-gpu: 0
+gpu: 1
 inat_category: name
 input_size: 224
 lr: 0.0005
@@ -36,7 +36,7 @@ m_prob: 0.2
 max_epochs: 20
 max_relative_position: 14
 min_lr: 1.0e-05
-min_param_limits: 0.0
+min_param_limits: 23.0
 mixup: 0.8
 mixup_mode: batch
 mixup_prob: 1.0
@@ -54,14 +54,14 @@ opt: adamw
 opt_betas: null
 opt_eps: 1.0e-08
 output_dir: ''
-param_limits: 23.0
+param_limits: 30.0
 patch_size: 16
 patience_epochs: 10
 pin_mem: true
 platform: pai
 population_num: 50
 post_norm: false
-rank: 0
+rank: 1
 recount: 1
 relative_position: true
 remode: pixel
