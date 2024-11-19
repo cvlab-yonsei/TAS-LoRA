@@ -282,6 +282,11 @@ class EvolutionSearcher(object):
 
             self.save_checkpoint()
 
+        for i, cand in enumerate(self.keep_top_k[50]):
+            print('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
+              
+
 def get_args_parser():
     parser = argparse.ArgumentParser('DeiT training and evaluation script', add_help=False)
     parser.add_argument('--batch-size', default=64, type=int)
