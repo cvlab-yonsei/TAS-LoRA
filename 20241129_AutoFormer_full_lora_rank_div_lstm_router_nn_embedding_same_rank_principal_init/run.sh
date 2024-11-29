@@ -1,5 +1,5 @@
 
-for num_experts in 10 15 20 25
+for num_experts in 10 
 do
     for lora_lr in 5e-4
     do

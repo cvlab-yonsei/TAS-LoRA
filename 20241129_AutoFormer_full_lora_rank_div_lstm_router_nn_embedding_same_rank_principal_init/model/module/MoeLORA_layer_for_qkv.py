@@ -18,12 +18,6 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             nn.Parameter(torch.randn(original_layer.out_features, rank)) for rank in ranks
         ])
 
-        if original_layer.bias is not None:
-            self.lora_biases = nn.ParameterList([
-                nn.Parameter(torch.zeros(original_layer.out_features)) for _ in ranks
-            ])
-
-
         self.alpha = 1.0
 
         # input_dim and output_dim indicate the current sampled size
@@ -46,14 +40,32 @@ class MixtureOfLoRA_for_qkv(nn.Module):
         self.reset_parameters()
 
     def reset_parameters(self):
-        for i in range(self.num_experts):
-            nn.init.kaiming_uniform_(self.lora_a[i], a=math.sqrt(5))
-            nn.init.zeros_(self.lora_b[i])
+        origin_weight = self.original_layer.weight.detach().clone()
+        U, S, V = torch.svd(origin_weight)
 
-            if self.original_layer.bias is not None:
-                # uniform initialization for bias
-                nn.init.constant_(self.lora_biases[i], 0.0)
-                
+
+        # Slice U and V to match the shapes as in full_matrices=False
+        U = U[:, :S.size(0)]  # Keep only the first k columns of U
+        Vh = V[:, :S.size(0)].T  # Transpose V and take first k rows)
+        num_singular_values = min(origin_weight.shape)
+        cutoff = num_singular_values - sum(self.ranks)
+
+        U_p = U[:, :cutoff]
+        S_p = S[:cutoff]
+        Vh_p = Vh[:cutoff, :]
+
+        self.original_layer.weight.data = U_p @ torch.diag(S_p) @ Vh_p
+        # freeze the original layer
+        self.original_layer.weight.requires_grad = False
+
+        for i in range(self.num_experts):
+            U_np = U[:, cutoff + sum(self.ranks[:i]): cutoff + sum(self.ranks[:i+1])]
+            S_np = S[cutoff + sum(self.ranks[:i]): cutoff + sum(self.ranks[:i+1])]
+            Vh_np = Vh[cutoff + sum(self.ranks[:i]): cutoff + sum(self.ranks[:i+1]), :]
+
+            self.lora_a[i].data = (torch.diag(torch.sqrt(S_np)) @ Vh_np * math.sqrt(self.num_experts))
+            self.lora_b[i].data = (U_np @ torch.diag(torch.sqrt(S_np)) * math.sqrt(self.num_experts))
+
     def profile(self, mode=True):
         self.profiling = mode
 
@@ -68,19 +80,16 @@ class MixtureOfLoRA_for_qkv(nn.Module):
 
         self._sample_parameters()
 
-    
-    def _sample_parameters(self):
-        self.samples['weights_a'] = [sample_weight(a, self.sample_in_dim, rank) for a, rank in zip(self.lora_a, self.ranks)]
-        self.samples['weights_b'] = [sample_weight(b, rank, self.sample_out_dim) for b, rank in zip(self.lora_b, self.ranks)]
         
+    def _sample_parameters(self):
+        self.samples['weights_a'] = [sample_weight_for_lora_a(a, self.sample_in_dim, rank) for a, rank in zip(self.lora_a, self.ranks)]
+        self.samples['weights_b'] = [sample_weight(b, rank, self.sample_out_dim) for b, rank in zip(self.lora_b, self.ranks)]
 
         self.original_layer.samples['weight'] = sample_weight(self.original_layer.weight, self.sample_in_dim, self.sample_out_dim)
         self.original_layer.samples['bias'] = self.original_layer.bias
         self.original_layer.sample_scale = self.original_layer.super_out_dim/self.sample_out_dim
-
         if self.original_layer.bias is not None:
             self.original_layer.samples['bias'] = sample_bias(self.original_layer.bias, self.sample_out_dim)
-            self.samples['lora_biases'] = [sample_bias(b, self.sample_out_dim) for b in self.lora_biases]
 
         return self.samples
 
@@ -98,7 +107,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             lora_outputs.append(original_output)
             for i in range(self.num_experts):
                 lora_weight = self.samples['weights_a'][i].T @ self.samples['weights_b'][i].T  # Shape: (in_features, out_features)
-                lora_output = F.linear(x, lora_weight.T, bias=self.samples['lora_biases'][i]) # Shape: (batch_size, out_features)
+                lora_output = F.linear(x, lora_weight.T)  # Shape: (batch_size, out_features)
                 lora_outputs.append(lora_output)  # Collect outputs of each expert
                 
             
@@ -137,15 +146,13 @@ class MixtureOfLoRA_for_qkv(nn.Module):
 
             # Calculate weighted sum of the lora_weights
             weighted_lora_weight = torch.zeros_like(lora_weights[0])
-            weighted_lora_bias = torch.zeros_like(self.samples['lora_biases'][0])
             for i in range(self.num_experts):
                 # print(expert_weights[i].shape, lora_weights[i].shape)
                 # print(expert_weights[i])
                 weighted_lora_weight += expert_weights[i] * lora_weights[i]
-                weighted_lora_bias += expert_weights[i] * self.samples['lora_biases'][i]
 
             # Compute the LoRA output
-            lora_output = F.linear(x, weighted_lora_weight.T, bias = weighted_lora_bias) # Shape: (batch_size, out_features)
+            lora_output = F.linear(x, weighted_lora_weight.T) # Shape: (batch_size, out_features)
             
 
             return self.original_layer(x) + lora_output * self.alpha
@@ -155,6 +162,13 @@ def sample_weight(weight, sample_in_dim, sample_out_dim):
 
     sample_weight = weight[:, :sample_in_dim]
     sample_weight = torch.cat([sample_weight[i:sample_out_dim:3, :] for i in range(3)], dim =0)
+
+    return sample_weight
+
+def sample_weight_for_lora_a(weight, sample_in_dim, sample_out_dim):
+
+    sample_weight = weight[:, :sample_in_dim]
+    sample_weight = sample_weight[:sample_out_dim, :]
 
     return sample_weight
 
