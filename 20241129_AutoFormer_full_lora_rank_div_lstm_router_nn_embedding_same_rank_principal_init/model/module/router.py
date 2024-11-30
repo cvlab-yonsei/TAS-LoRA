@@ -16,10 +16,10 @@ class Router(nn.Module):
         self.embedding = nn.Embedding(3, embedding_dim)  # 각 레이어의 파라미터를 hidden_dim 차원으로 embedding
         self.lstm = nn.LSTM(embedding_dim * 4, hidden_dim, num_layers = 1, batch_first=True, bidirectional = False, bias = False)  # LSTM으로 layer sequence를 처리
         # self.fc = nn.Linear(hidden_dim, num_experts)  # Expert weight를 출력하기 위한 fully connected layer
-        self.weight = nn.Parameter(torch.randn(num_layers, hidden_dim, num_experts))
+        self.weight = nn.Parameter(torch.zeros(num_layers, hidden_dim, num_experts))
         # init weight
-        stdv = 1. / math.sqrt(self.weight.size(1))
-        self.weight.data.uniform_(-stdv, stdv)
+        # stdv = 1. / math.sqrt(self.weight.size(1))
+        # self.weight.data.uniform_(-stdv, stdv)
         
     def forward(self, layer_inputs, T):
         """

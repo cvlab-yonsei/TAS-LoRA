@@ -28,6 +28,7 @@ class MixtureOfLoRA_for_linear(nn.Module):
         # self.lora_outputs = {}
         self.similarity = None
         self.original_lora_ratio = None
+        self.tmp_weight = None
 
         self.observe_lora_output = False
 
@@ -39,6 +40,7 @@ class MixtureOfLoRA_for_linear(nn.Module):
 
     def reset_parameters(self):
         origin_weight = self.original_layer.weight.detach().clone()
+        self.tmp_weight = origin_weight.clone()
         U, S, V = torch.svd(origin_weight)
 
         # Slice U and V to match the shapes as in full_matrices=False
@@ -64,6 +66,11 @@ class MixtureOfLoRA_for_linear(nn.Module):
 
             self.lora_a[i].data = (torch.diag(torch.sqrt(S_np)) @ Vh_np * math.sqrt(self.num_experts))
             self.lora_b[i].data = (U_np @ torch.diag(torch.sqrt(S_np)) * math.sqrt(self.num_experts))
+
+            # zero initialization
+            # self.lora_a[i].data = torch.zeros_like(self.lora_a[i])
+            # self.lora_b[i].data = torch.zeros_like(self.lora_b[i])
+
 
 
     def profile(self, mode=True):

@@ -498,6 +498,8 @@ def main(args):
     for i, param_group in enumerate(optimizer.param_groups):
         print(f"Parameter group {i} learning rate: {param_group['lr']}")
 
+    evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = None, args = args, epoch = 0)
+    
     cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
     observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
 

@@ -32,6 +32,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
 
 
         self.observe_lora_output = False
+        self.tmp_weight = None
 
         self.profiling = False
 
@@ -41,6 +42,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
 
     def reset_parameters(self):
         origin_weight = self.original_layer.weight.detach().clone()
+        self.tmp_weight = origin_weight.clone()
         U, S, V = torch.svd(origin_weight)
 
 
@@ -101,6 +103,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             batch_size = x.size(0)
             
             original_output = self.original_layer(x) 
+            
             # Calculate lora_weights for each expert
             lora_outputs = []
             # original_lora_ratio = []
@@ -150,6 +153,10 @@ class MixtureOfLoRA_for_qkv(nn.Module):
                 # print(expert_weights[i].shape, lora_weights[i].shape)
                 # print(expert_weights[i])
                 weighted_lora_weight += expert_weights[i] * lora_weights[i]
+
+            # sample_tmp_weight = sample_weight(self.tmp_weight, self.sample_in_dim, self.sample_out_dim)
+            # error = sample_tmp_weight - (weighted_lora_weight.T + self.original_layer.samples['weight'])
+            # print(error.abs().mean())
 
             # Compute the LoRA output
             lora_output = F.linear(x, weighted_lora_weight.T) # Shape: (batch_size, out_features)

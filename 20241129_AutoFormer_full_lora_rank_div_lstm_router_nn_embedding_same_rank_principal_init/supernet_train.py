@@ -230,7 +230,7 @@ def replace_with_lora(model, rank=[]):
             if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
                 module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
 
-    model.head = MixtureOfLoRA_for_linear(model.head, rank)
+    # model.head = MixtureOfLoRA_for_linear(model.head, rank)
 
 def add_lora_optimizer_params(optimizer, model, Router, args):
     lora_params = []
@@ -498,8 +498,11 @@ def main(args):
     # for i, param_group in enumerate(optimizer.param_groups):
     #     print(f"Parameter group {i} learning rate: {param_group['lr']}")
 
+    # evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = None, args = args, epoch = 0)
+
     cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
     observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
+    
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
