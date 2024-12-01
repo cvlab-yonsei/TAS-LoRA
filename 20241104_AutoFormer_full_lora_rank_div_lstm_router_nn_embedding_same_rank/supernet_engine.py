@@ -28,7 +28,7 @@ def preprocess_config(config, choices, device):
     # config 값을 normalize하고 길이 14로 패딩
     int_config = {}
     for key, value in config.items():
-        if key is not 'layer_num':
+        if key != 'layer_num':
             int_config[key] = torch.LongTensor([int_choices[key][v] for v in value])
 
 
