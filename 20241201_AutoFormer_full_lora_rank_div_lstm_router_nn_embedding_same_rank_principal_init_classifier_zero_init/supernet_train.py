@@ -465,7 +465,7 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = args.num_experts, num_layers = 1).to(device)
+    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = args.num_experts, num_blocks= cfg.SUPERNET.DEPTH).to(device)
 
     ckpt = torch.load(args.supernet_pretrained_path, map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])

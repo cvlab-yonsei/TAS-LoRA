@@ -261,9 +261,10 @@ class TransformerEncoderLayer(nn.Module):
         self.ffn_layer_norm.set_sample_config(sample_embed_dim=self.sample_embed_dim)
 
     def set_expert_weights(self, expert_weights):
-        self.attn.set_expert_weights(expert_weights)
-        self.fc1.expert_weights = expert_weights
-        self.fc2.expert_weights = expert_weights
+        if not self.is_identity_layer:
+            self.attn.set_expert_weights(expert_weights)
+            self.fc1.expert_weights = expert_weights
+            self.fc2.expert_weights = expert_weights
 
 
     def forward(self, x):

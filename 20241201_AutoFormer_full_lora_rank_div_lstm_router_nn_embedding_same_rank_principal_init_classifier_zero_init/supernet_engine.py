@@ -213,6 +213,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
                 num_experts = expert_weights_for_module.size(2)
                 for block_idx in range(layer_num):
                     for expert_idx in range(num_experts):
+                        module_names = ["attn.proj", "attn.qkv", "fc1", "fc2"]
                         writer.add_scalar('block_{}/expert_{}_moe_weight'.format(block_idx, expert_idx), expert_weights_for_module[0, block_idx, expert_idx], curr_iter)
 
                 for expert_idx in range(num_experts):
