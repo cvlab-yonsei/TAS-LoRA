@@ -42,7 +42,7 @@ def preprocess_config(config, choices, device):
 
     i = 0
     for key, value in int_config.items():
-        router_input[:, i] = torch.tensor(value)
+        router_input[:, i] = torch.tensor(value).clone()
         i += 1
 
     router_input = router_input.unsqueeze(0)
