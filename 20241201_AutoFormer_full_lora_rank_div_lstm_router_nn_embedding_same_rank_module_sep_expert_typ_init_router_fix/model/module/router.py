@@ -13,7 +13,12 @@ class Router(nn.Module):
         """
         super(Router, self).__init__()
         
-        self.embedding = nn.Embedding(3, embedding_dim)  # 각 레이어의 파라미터를 hidden_dim 차원으로 embedding
+        # self.embedding = nn.Embedding(3, embedding_dim)  # 각 레이어의 파라미터를 hidden_dim 차원으로 embedding
+        self.embedding_mlp_ratio = nn.Embedding(3, embedding_dim)
+        self.embedding_head_num = nn.Embedding(3, embedding_dim)
+        self.embedding_embed_dim = nn.Embedding(3, embedding_dim)
+        self.embedding_depth = nn.Embedding(3, embedding_dim)
+
         self.lstm = nn.LSTM(embedding_dim * 4, hidden_dim, num_layers = 1, batch_first=True, bidirectional = False, bias = False)  # LSTM으로 layer sequence를 처리
         # self.fc = nn.Linear(hidden_dim, num_experts)  # Expert weight를 출력하기 위한 fully connected layer
         num_modules = 4
@@ -28,7 +33,14 @@ class Router(nn.Module):
         layer_inputs: 각 레이어의 파라미터 정보, shape: (batch_size, num_layers, input_dim)
         """
         num_blocks = layer_inputs.shape[1]
-        embed = self.embedding(layer_inputs)
+
+
+        embed_mlp_ratio = self.embedding_mlp_ratio(layer_inputs[..., 0])
+        embed_head_num = self.embedding_head_num(layer_inputs[..., 1])
+        embed_embed_dim = self.embedding_embed_dim(layer_inputs[..., 2])
+        embed_depth = self.embedding_depth(layer_inputs[..., 3])
+        embed = torch.cat([embed_mlp_ratio, embed_head_num, embed_embed_dim, embed_depth], dim=-1)
+
         embed = embed.view(1, num_blocks, -1)
         # print(embed.shape)
         # LSTM으로 layer sequence를 처리
