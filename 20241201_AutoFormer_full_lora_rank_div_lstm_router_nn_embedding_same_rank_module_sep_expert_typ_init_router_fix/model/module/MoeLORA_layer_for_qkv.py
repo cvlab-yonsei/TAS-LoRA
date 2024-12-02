@@ -103,7 +103,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             # Calculate the weighted sum of the lora_outputs
             weighted_lora_output = torch.zeros_like(lora_outputs[0])
             for i in range(self.num_experts):
-                weighted_lora_output += expert_weights[i] * lora_outputs[i]
+                weighted_lora_output += expert_weights[i] * lora_outputs[i+1]
 
             self.original_lora_ratio = weighted_lora_output.norm()/original_output.norm()
             # Compute the final output
