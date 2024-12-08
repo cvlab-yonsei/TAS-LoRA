@@ -224,8 +224,30 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
 
         elif mode == 'retrain':
             config = retrain_config
+            # print(config)
             model_module = unwrap_model(model)
             model_module.set_sample_config(config=config)
+
+            expert_weights = Router(preprocess_config(config, choices, device), T)
+            for exp in expert_weights:
+                exp.to(device, non_blocking=True)
+            model_module.set_expert_weights(expert_weights)
+
+            if curr_iter % 100 == 0 and writer is not None:
+                expert_weights_for_module, expert_weights_for_classifier = expert_weights
+                layer_num = expert_weights_for_module.size(2)
+                num_experts = expert_weights_for_module.size(3)
+                for block_idx in range(layer_num):
+                    for expert_idx in range(num_experts):
+                        module_names = ["attn.proj", "attn.qkv", "fc1", "fc2"]
+                        for i in range(len(module_names)):
+                            save_name = f"module.blocks.{block_idx}.{module_names[i]}/expert_{expert_idx}_moe_weight"
+                            writer.add_scalar(save_name, expert_weights_for_module[0, i, block_idx, expert_idx], curr_iter)
+
+                for expert_idx in range(num_experts):
+                    writer.add_scalar('block_classifier/expert_{}_moe_weight'.format(expert_idx), expert_weights_for_classifier[0, 0, expert_idx], curr_iter)
+
+
         if mixup_fn is not None:
             samples, targets = mixup_fn(samples, targets)
         if amp:
