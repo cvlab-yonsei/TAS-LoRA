@@ -61,7 +61,6 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             S_p = S[sum(self.ranks[:i]): sum(self.ranks[:i+1])]
             Vh_p = Vh[sum(self.ranks[:i]): sum(self.ranks[:i+1]), :]
 
-            print(sum(self.ranks[:i+1]))
 
             self.lora_a[i].data = (torch.diag(torch.sqrt(S_p)) @ Vh_p * math.sqrt(self.num_experts))
             self.lora_b[i].data = (U_p @ torch.diag(torch.sqrt(S_p)) * math.sqrt(self.num_experts))
