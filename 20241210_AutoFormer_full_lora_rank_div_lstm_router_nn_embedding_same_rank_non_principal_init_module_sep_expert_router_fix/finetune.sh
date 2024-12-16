@@ -38,9 +38,9 @@ do
                 for router_warmup_lr in 0
                 do
 
-                    python -m torch.distributed.launch --nproc_per_node=4 --use_env single_subnet_finetune.py --data-path /dataset/ILSVRC2012 --gp \
+                    python -m torch.distributed.launch --nproc_per_node=4 --use_env single_subnet_finetune_only_weight_freeze.py --data-path /dataset/ILSVRC2012 --gp \
                     --change_qk --relative_position --mode retrain --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --epochs 50 --warmup-epochs 0 \
-                    --output ./results/finetune/full_lora_rank_{8_8}_num_experts_{$num_experts}_div_lstm_router_nn_embedding_no_bias_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_450ep_pretrained_50ep_train \
+                    --output ./results/finetune/full_lora_rank_{8_8}_num_experts_{$num_experts}_div_lstm_router_nn_embedding_no_bias_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_450ep_pretrained_50ep_train_freeze_only_weight \
                     --batch-size 256 --num_workers 5 --lora_rank 8\
                     --supernet_pretrained_path ../autoformer_t_450ep.pth \
                     --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
