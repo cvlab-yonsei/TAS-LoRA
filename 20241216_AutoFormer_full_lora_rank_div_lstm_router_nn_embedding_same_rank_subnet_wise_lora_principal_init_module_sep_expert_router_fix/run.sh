@@ -4,7 +4,7 @@ do
 
     for lora_lr in 2e-5 5e-5 1e-5 4e-5 3e-5
     do
-        for router_lr in 2e-4
+        for router_lr in 5e-4
         do 
             for router_warmup_epochs in 0
             do
