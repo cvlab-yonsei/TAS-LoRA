@@ -164,6 +164,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
     
     model.train()
     criterion.train()
+    Router.train()
 
     # set random seed
     random.seed(epoch)
@@ -366,6 +367,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
 
     # switch to evaluation mode
     model.eval()
+    Router.eval()
     if mode == 'super':
         config = sample_configs(choices=choices)
         model_module = unwrap_model(model)

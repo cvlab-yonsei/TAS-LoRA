@@ -1,7 +1,7 @@
 
 for num_experts in 10 
 do
-    for lora_lr in 5e-5 1e-3
+    for lora_lr in 5e-5 1e-4
     do
         for router_lr in 5e-4
         do 
