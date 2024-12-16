@@ -26,12 +26,12 @@
 
 # For local
 
-for rank in 8 16 32 64
+for rank in 8
 do
 
 for num_experts in 1
 do
-    for lora_lr in 2e-5
+    for lora_lr in 2e-5 1e-5 4e-5 3e-5
     do
         for router_lr in 0
         do 
@@ -52,5 +52,6 @@ do
             done
         done
     done
+    
 done
 done
