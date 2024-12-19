@@ -24,9 +24,10 @@ class Router(nn.Module):
         num_modules = 4
         self.weight = nn.Parameter(torch.zeros(num_modules, num_blocks, hidden_dim, num_experts))
         self.weight_for_classifer = nn.Parameter(torch.zeros(1, hidden_dim, num_experts))
-        # init weight
-        # stdv = 1. / math.sqrt(self.weight.size(1))
-        # self.weight.data.uniform_(-stdv, stdv)
+
+        # Xavier initialization
+        nn.init.xavier_normal_(self.weight)
+        nn.init.xavier_normal_(self.weight_for_classifer)
         
     def forward(self, layer_inputs, T):
         """

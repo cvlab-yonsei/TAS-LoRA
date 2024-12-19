@@ -108,12 +108,17 @@ def orthogonal_regularization(f_pretrained, f_lora):
     # Normalize the features to ensure consistent scaling
     f_pretrained = F.normalize(f_pretrained, dim=-1)
     f_lora = F.normalize(f_lora, dim=-1)
+
+    # reshape the features to [-1, feature_dim]
+    f_pretrained = f_pretrained.view(-1, f_pretrained.shape[-1])
+    f_lora = f_lora.view(-1, f_lora.shape[-1])
     
     # Compute the inner product
-    inner_product = torch.matmul(f_pretrained.T, f_lora)  # Shape: (feature_dim, feature_dim)
+    inner_product = f_pretrained.T @ f_lora  # Shape: (feature_dim, feature_dim)
     
     # Compute Frobenius norm of the inner product matrix
-    loss = torch.norm(inner_product, p='fro')**2
+    loss = torch.norm(inner_product, p='fro')**2 / (inner_product.shape[0] * inner_product.shape[1])
+    # loss = torch.tensor(0)
     return loss
 
 

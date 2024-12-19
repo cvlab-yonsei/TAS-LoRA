@@ -166,7 +166,10 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
         loss_reg = 0
         for m in model_module.modules():
             if hasattr(m, 'orthogonal_loss'):
-                loss_reg += m.orthogonal_loss
+                if m.orthogonal_loss is not None:
+                    loss_reg += m.orthogonal_loss
+                    m.orthogonal_loss = None
+                # loss_reg += m.orthogonal_loss
 
         loss = loss_cls + args.orthogonal_reg * loss_reg
         loss_value = loss.item()

@@ -45,6 +45,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
         for i in range(self.num_experts):
             nn.init.kaiming_uniform_(self.lora_a[i], a=math.sqrt(5))
             nn.init.zeros_(self.lora_b[i])
+            self.original_layer.weight.requires_grad = False
 
     def profile(self, mode=True):
         self.profiling = mode
@@ -137,9 +138,9 @@ class MixtureOfLoRA_for_qkv(nn.Module):
             original_output = self.original_layer(x)  # Shape: (batch_size, out_features)
 
             # orthogonal_reg
+            # print(original_output.shape, lora_output.shape)
             orthogonal_loss = orthogonal_regularization(original_output, lora_output)
             self.orthogonal_loss = orthogonal_loss
-            
 
             return original_output + lora_output * self.alpha
 
