@@ -332,10 +332,6 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
 
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
-def decode_cand_tuple(cand_tuple):
-    depth = cand_tuple[0]
-    return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
-
 
 @torch.no_grad()
 def evaluate_lora_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None, epoch = 0):

@@ -33,6 +33,7 @@ def preprocess_config(config, choices, device):
     int_config = {}
     for key, value in config.items():
         if key != 'layer_num':
+            # print(key)
             int_config[key] = torch.LongTensor([int_choices[key][v] for v in value])
 
 
@@ -77,6 +78,7 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
     
     model.train()
     criterion.train()
+    Router.train()
 
     # set random seed
     random.seed(epoch)
@@ -216,6 +218,7 @@ def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', r
 
     # switch to evaluation mode
     model.eval()
+
     if mode == 'super':
         config = sample_configs(choices=choices)
         model_module = unwrap_model(model)
@@ -264,6 +267,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
 
     # switch to evaluation mode
     model.eval()
+    Router.eval()
     if mode == 'super':
         config = sample_configs(choices=choices)
         model_module = unwrap_model(model)
@@ -360,6 +364,7 @@ def observe_lora_outputs(data_loader, model, device, amp=True, choices=None, mod
     sampled_config['num_heads'] = num_heads
     sampled_config['embed_dim'] = [embed_dim]*depth
     model.eval()
+    Router.eval()
 
     config = sampled_config
     model_module = unwrap_model(model)
