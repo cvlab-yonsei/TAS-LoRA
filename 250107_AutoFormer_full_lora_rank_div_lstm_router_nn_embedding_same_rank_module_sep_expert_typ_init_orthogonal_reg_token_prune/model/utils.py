@@ -100,11 +100,7 @@ class DropPath(nn.Module):
         return drop_path(x, self.drop_prob, self.training)
     
 def orthogonal_regularization(f_pretrained, f_lora):
-    """
-    Orthogonal Regularization Loss
-    f_pretrained: Features from pretrained weights (batch_size, feature_dim)
-    f_lora: Features from LoRA weights (batch_size, feature_dim)
-    """
+
     # Normalize the features to ensure consistent scaling
 
     # f_pretrained = F.normalize(f_pretrained, dim=-1)
@@ -114,7 +110,7 @@ def orthogonal_regularization(f_pretrained, f_lora):
     f_pretrained = f_pretrained.view(-1, f_pretrained.shape[-1])
     f_lora = f_lora.view(-1, f_lora.shape[-1])
     
-    cosine_similarity = F.cosine_similarity(f_pretrained, f_lora, dim=-1) # (batch_size, )
+    cosine_similarity = F.cosine_similarity(f_pretrained.detach().clone(), f_lora, dim=-1) # (batch_size, )
     loss = (cosine_similarity ** 2).mean()
 
 

@@ -132,7 +132,7 @@ class MixtureOfLoRA_for_linear(nn.Module):
             lora_output = F.linear(x, weighted_lora_weight.T) # Shape: (batch_size, out_features)
             
 
-            original_output = self.original_layer(x).detach().clone()  # Shape: (batch_size, out_features)
+            original_output = self.original_layer(x)  # Shape: (batch_size, out_features)
 
             # orthogonal_reg
             # print(original_output.shape, lora_output.shape)

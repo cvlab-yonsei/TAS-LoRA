@@ -2,7 +2,7 @@
 for keep_ratio in 0.3
 do
 
-for orthogonal_reg in 1 0.5 0.1
+for orthogonal_reg in 0
 do
 
 for num_experts in 10 
