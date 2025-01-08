@@ -115,7 +115,7 @@ def orthogonal_regularization(f_pretrained, f_lora):
     f_lora = f_lora.view(-1, f_lora.shape[-1])
     
     cosine_similarity = F.cosine_similarity(f_pretrained, f_lora, dim=-1) # (batch_size, )
-    loss = 1 - (cosine_similarity ** 2).mean()
+    loss = (cosine_similarity ** 2).mean()
 
 
     
