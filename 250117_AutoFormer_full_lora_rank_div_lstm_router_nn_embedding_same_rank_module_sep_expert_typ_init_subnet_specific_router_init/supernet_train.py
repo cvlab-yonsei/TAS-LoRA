@@ -349,7 +349,7 @@ def main(args):
 
     data_loader_val = torch.utils.data.DataLoader(
         dataset_val, batch_size=int(2 * args.batch_size),
-        sampler=sampler_val, num_workers=args.num_workers,
+        sampler=sampler_val, num_workers=0,
         pin_memory=args.pin_mem, drop_last=False
     )
 
@@ -497,7 +497,7 @@ def main(args):
 
     # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
     # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
-    
+    evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = writer, args = args, epoch = 0)
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
@@ -517,9 +517,12 @@ def main(args):
             choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, args= args
         )
 
-            
-        for scheduler in schedulers:
-            scheduler.step(epoch)
+        if epoch < args.router_warmup_epochs:
+            schedulers[0].step(epoch)
+        
+        else:
+            for scheduler in schedulers:
+                scheduler.step(epoch)
         # lr_scheduler.step(epoch)
 
         if args.output_dir:

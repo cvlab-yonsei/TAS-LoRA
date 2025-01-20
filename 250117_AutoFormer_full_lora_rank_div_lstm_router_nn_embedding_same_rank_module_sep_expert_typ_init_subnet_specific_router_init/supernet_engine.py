@@ -205,22 +205,39 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
             print("Loss is {}, stopping training".format(loss_value))
             sys.exit(1)
 
-        for optimizer in optimizers:
-            optimizer.zero_grad()
+        if epoch < args.router_warmup_epochs:
+            optimizers[0].zero_grad()
+
+        else:
+            for optimizer in optimizers:
+                optimizer.zero_grad()
 
         # this attribute is added by timm on one optimizer (adahessian)
         if amp:
-            params = []
-            params += list(model.parameters())
-            params += list(Router.parameters())
-            is_second_order = hasattr(optimizers[0], 'is_second_order') and optimizers[0].is_second_order
+            if epoch < args.router_warmup_epochs:
+                params = []
+                params += list(model.parameters())
+                is_second_order = hasattr(optimizers[0], 'is_second_order') and optimizers[0].is_second_order
 
-            loss_scaler(loss, optimizers, clip_grad=max_norm,
-                    parameters=params, create_graph=is_second_order)
+                loss_scaler(loss, optimizers[0], clip_grad=max_norm,
+                        parameters=params, create_graph=is_second_order)
+
+            else:
+                params = []
+                params += list(model.parameters())
+                params += list(Router.parameters())
+                is_second_order = hasattr(optimizers[0], 'is_second_order') and optimizers[0].is_second_order
+
+                loss_scaler(loss, optimizers, clip_grad=max_norm,
+                        parameters=params, create_graph=is_second_order)
         else:
             loss.backward()
-            for optimizer in optimizers:
-                optimizer.step()
+            if epoch < args.router_warmup_epochs:
+                optimizers[0].step()
+
+            else:
+                for optimizer in optimizers:
+                    optimizer.step()
 
         torch.cuda.synchronize()
         if model_ema is not None:
@@ -322,7 +339,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
         block_specs = preprocess_config(config, choices, device)
         group_info = assign_groups(block_specs, 4)
         if epoch < args.router_warmup_epochs:
-                expert_weights = Router(block_specs, T, group_info, warmup=True)
+            expert_weights = Router(block_specs, T, group_info, warmup=True)
         else:
             expert_weights = Router(block_specs, T, group_info, warmup=False)
         for exp in expert_weights:
