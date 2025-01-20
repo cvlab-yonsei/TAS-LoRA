@@ -437,4 +437,25 @@ def observe_lora_outputs(data_loader, model, device, amp=True, choices=None, mod
 
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
     
+@torch.no_grad()
+def evaluate_lora_small_archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None, epoch = 0):
+    cands = []
+    cands.append((13, 3.0, 4.0, 3.0, 3.5, 3.5, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 6, 5, 7, 5, 5, 5, 6, 7, 7, 7, 7, 6, 5, 384)) 
+    cands.append((13, 3.0, 3.5, 3.5, 3.5, 3.0, 3.5, 4.0, 3.5, 4.0, 4.0, 4.0, 4.0, 4.0, 7, 5, 7, 5, 6, 5, 6, 6, 6, 7, 7, 7, 7, 384))
+
+
+    subnet_accuracies = []
+    for i, cand in enumerate(cands):
+        depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
+        sampled_config = {}
+        sampled_config['layer_num'] = depth
+        sampled_config['mlp_ratio'] = mlp_ratio
+        sampled_config['num_heads'] = num_heads
+        sampled_config['embed_dim'] = [embed_dim]*depth
+
+        test_stats = evaluate_lora(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router, T = T)
+
+        if writer is not None:
+            writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], epoch)
+            print('subnet {}: {}%'.format(i, test_stats['acc1']))
 
