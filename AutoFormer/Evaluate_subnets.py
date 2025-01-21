@@ -390,7 +390,7 @@ def main(args):
     for i, param_group in enumerate(optimizer.param_groups):
         print(f"Parameter group {i} learning rate: {param_group['lr']}")
 
-    ckpt = torch.load('../autoformer_t_450ep.pth', map_location='cpu')
+    ckpt = torch.load('../finetuned_S2.pth', map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])
 
     cands = []
