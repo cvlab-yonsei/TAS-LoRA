@@ -295,7 +295,7 @@ def create_router_optimizer_and_scheduler(args, Router):
 
         
 def main(args):
-
+    os.environ["MASTER_PORT"] = "29501"
     utils.init_distributed_mode(args)
     update_config_from_file(args.cfg)
 
