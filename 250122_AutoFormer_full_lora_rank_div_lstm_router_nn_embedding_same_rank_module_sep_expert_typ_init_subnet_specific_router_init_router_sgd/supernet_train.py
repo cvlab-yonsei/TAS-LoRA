@@ -198,6 +198,7 @@ def get_args_parser():
     parser.add_argument('--router_lr', type = float, default = 5e-4)
     parser.add_argument('--router_warmup_epochs', type = int, default = 0)
     parser.add_argument('--router_warmup_lr', type = float, default = 1e-6)
+    parser.add_argument('--lora_warmup_lr', type = float, default = 1e-5)
 
     parser.add_argument('--lora_rank', type = int, default = 4)
     parser.add_argument('--router_temp_max', type = float, default = 1.0)
@@ -249,7 +250,7 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     
     args.lora_lr = args.lora_lr * args.batch_size * utils.get_world_size() / 512.0
     args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
-    optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
+    optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr, 'warmup_lr': args.lora_warmup_lr, 'warmup_epochs': args.router_warmup_epochs})
 
 def create_router_optimizer_and_scheduler(args, Router):
     router_params = []
