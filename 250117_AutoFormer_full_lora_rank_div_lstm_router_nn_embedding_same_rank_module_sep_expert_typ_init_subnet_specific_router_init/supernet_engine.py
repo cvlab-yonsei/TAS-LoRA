@@ -33,6 +33,7 @@ def assign_groups(block_specs, num_modules):
 
     # (num_blocks,) => (num_blocks, num_modules)
     group_info = group_ids.unsqueeze(1).expand(num_blocks, num_modules)
+    # print(group_info)
     return group_info
 
 

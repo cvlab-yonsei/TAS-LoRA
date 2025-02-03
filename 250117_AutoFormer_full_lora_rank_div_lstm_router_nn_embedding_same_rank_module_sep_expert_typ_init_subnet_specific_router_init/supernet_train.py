@@ -256,7 +256,7 @@ def create_router_optimizer_and_scheduler(args, Router):
     router_params += list(Router.parameters())
 
     router_optimizer_cfg = {
-    'opt': 'adamw',
+    'opt': 'sgd',
     'lr': args.router_lr,
     'weight_decay': 0.0,
     'opt_betas': args.opt_betas,
@@ -497,7 +497,7 @@ def main(args):
 
     # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
     # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
-    evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = writer, args = args, epoch = 0)
+    # evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = writer, args = args, epoch = 0)
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:

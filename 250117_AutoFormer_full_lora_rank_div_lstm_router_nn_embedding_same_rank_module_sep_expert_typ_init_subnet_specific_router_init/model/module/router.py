@@ -168,6 +168,7 @@ class Router(nn.Module):
         # 각 레이어마다 expert weight를 계산
         # expert_weights = self.fc(lstm_out)  # shape: (batch_size, num_layers, num_experts)
         aggW, aggB = self.build_aggregated_weight_and_bias(group_info)
+
         expert_weights = torch.einsum('bsh,mshn->bmsn', lstm_out, aggW[:,:num_blocks,:,:]) + aggB[:,:num_blocks,:].unsqueeze(0)
         # shape: (batch_size, num_modules, num_layers, num_experts)
         
