@@ -14,9 +14,9 @@ do
 
                     python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train_prenas_aug.py --data-path /dataset/ILSVRC2012 --gp \
                     --change_qk --relative_position --mode super --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --epochs 50 --warmup-epochs 0 \
-                    --output ./results/train_pre_aug/full_lora_rank_{8_8}_num_experts_{$num_experts}_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_lora_warmup_lr_{$lora_warmup_lr}_450ep_pretrained_50ep_train \
+                    --output ./results/train_pre_aug_from_autoformer/full_lora_rank_{8_8}_num_experts_{$num_experts}_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_lora_warmup_lr_{$lora_warmup_lr}_450ep_pretrained_50ep_train \
                     --batch-size 128 --num_workers 5 --lora_rank 8\
-                    --supernet_pretrained_path ../autoformer_T_450ep_pre_aug/checkpoint.pth \
+                    --supernet_pretrained_path ../autoformer_t_450ep.pth \
                     --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
                     --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr
                 done
