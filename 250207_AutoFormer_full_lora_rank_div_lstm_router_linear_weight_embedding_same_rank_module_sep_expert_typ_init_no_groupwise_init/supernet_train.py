@@ -25,7 +25,6 @@ from model.module.qkv_super import qkv_super
 from model.supernet_transformer import TransformerEncoderLayer
 from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
-from model.module.MoeLORA_layer_for_classifier import MixtureOfLoRA_for_classfier
 import torch.nn as nn 
 from model.module.router import Router
 from types import SimpleNamespace
@@ -92,7 +91,7 @@ def get_args_parser():
     # Learning rate schedule parameters
     parser.add_argument('--sched', default='cosine', type=str, metavar='SCHEDULER',
                         help='LR scheduler (default: "cosine"')
-    parser.add_argument('--lr', type=float, default=5e-4, metavar='LR',
+    parser.add_argument('--lr', type=float, default=0, metavar='LR',
                         help='learning rate (default: 5e-4)')
     parser.add_argument('--lr-noise', type=float, nargs='+', default=None, metavar='pct, pct',
                         help='learning rate noise on/off epoch percentages')
@@ -199,6 +198,7 @@ def get_args_parser():
     parser.add_argument('--router_lr', type = float, default = 5e-4)
     parser.add_argument('--router_warmup_epochs', type = int, default = 0)
     parser.add_argument('--router_warmup_lr', type = float, default = 1e-6)
+    parser.add_argument('--lora_warmup_lr', type = float, default = 1e-5)
 
     parser.add_argument('--lora_rank', type = int, default = 4)
     parser.add_argument('--router_temp_max', type = float, default = 1.0)
@@ -206,37 +206,40 @@ def get_args_parser():
     parser.add_argument('--supernet_pretrained_path', type = str, default = '')
     parser.add_argument('--alpha', type = float, default = 1.0)
     parser.add_argument('--num_experts', type = int, default = 5)
+    parser.add_argument('--orthogonal_reg', type = float, default = 0.1)
+    parser.add_argument('--is_noisy', action='store_true')
+    parser.add_argument('--topk', type = int, default = 5)
 
 
 
     return parser
 
 def replace_with_lora(model, rank=[]):
-    for name, module in model.named_modules():
-        if isinstance(module, AttentionSuper):
-            if hasattr(module, 'qkv') and isinstance(module.qkv, LinearSuper):
-                module.qkv = MixtureOfLoRA_for_linear(module.qkv, rank)
+    for name, m in model.named_modules():
+        if isinstance(m, AttentionSuper):
+            if hasattr(m, 'qkv') and isinstance(m.qkv, LinearSuper):
+                m.qkv = MixtureOfLoRA_for_linear(m.qkv, rank)
 
-            elif hasattr(module, 'qkv') and isinstance(module.qkv, qkv_super):
-                module.qkv = MixtureOfLoRA_for_qkv(module.qkv, rank)
+            elif hasattr(m, 'qkv') and isinstance(m.qkv, qkv_super):
+                m.qkv = MixtureOfLoRA_for_qkv(m.qkv, rank)
                 
-            if hasattr(module, 'proj'):
-                module.proj = MixtureOfLoRA_for_linear(module.proj, rank)
+            if hasattr(m, 'proj'):
+                m.proj = MixtureOfLoRA_for_linear(m.proj, rank)
                 print('add proj')
 
-        if isinstance(module, TransformerEncoderLayer):
-            if hasattr(module, 'fc1') and isinstance(module.fc1, LinearSuper):
-                module.fc1 = MixtureOfLoRA_for_linear(module.fc1, rank)
+        if isinstance(m, TransformerEncoderLayer):
+            if hasattr(m, 'fc1') and isinstance(m.fc1, LinearSuper):
+                m.fc1 = MixtureOfLoRA_for_linear(m.fc1, rank)
 
-            if hasattr(module, 'fc2') and isinstance(module.fc2, LinearSuper):
-                module.fc2 = MixtureOfLoRA_for_linear(module.fc2, rank)
+            if hasattr(m, 'fc2') and isinstance(m.fc2, LinearSuper):
+                m.fc2 = MixtureOfLoRA_for_linear(m.fc2, rank)
 
-    model.head = MixtureOfLoRA_for_classfier(model.head, rank)
+    model.module.head = MixtureOfLoRA_for_linear(model.module.head, rank)
 
-def add_lora_optimizer_params(optimizer, model, Router, args):
+def add_lora_optimizer_scheduler_params(optimizer, model, Router, args):
     lora_params = []
     for name, module in model.named_modules():
-        if isinstance(module, MixtureOfLoRA_for_linear) or isinstance(module, MixtureOfLoRA_for_qkv) or isinstance(module, MixtureOfLoRA_for_classfier):
+        if isinstance(module, MixtureOfLoRA_for_linear) or isinstance(module, MixtureOfLoRA_for_qkv):
             # print(name)
             for param_name, param in module.named_parameters():
                 # print(param_name)
@@ -249,12 +252,33 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
 
+    scheduler_cfg = {
+        'sched': args.sched,
+        'lr_noise': args.lr_noise,
+        'lr_noise_pct': args.lr_noise_pct,
+        'lr_noise_std': args.lr_noise_std,
+        'warmup_lr': args.lora_warmup_lr,
+        'min_lr': args.min_lr,
+        'lr_power': args.lr_power,
+        'decay_epochs': args.decay_epochs,
+        'warmup_epochs': args.router_warmup_epochs,  # 혹은 별도 args.lora_warmup_epochs
+        'cooldown_epochs': args.cooldown_epochs,
+        'patience_epochs': args.patience_epochs,
+        'decay_rate': args.decay_rate,
+        'seed': args.seed,
+        'epochs': args.epochs,
+        }
+    scheduler_cfg_ns = SimpleNamespace(**scheduler_cfg)
+    lora_scheduler, _ = create_scheduler(scheduler_cfg_ns, optimizer)
+    return lora_scheduler
+
+
 def create_router_optimizer_and_scheduler(args, Router):
     router_params = []
     router_params += list(Router.parameters())
 
     router_optimizer_cfg = {
-    'opt': 'adamw',
+    'opt': 'sgd',
     'lr': args.router_lr,
     'weight_decay': 0.0,
     'opt_betas': args.opt_betas,
@@ -407,13 +431,6 @@ def main(args):
     optimizer = create_optimizer(args, model_without_ddp)
     loss_scaler = NativeScaler()
 
-    # total_epochs = args.epochs
-    # args.epochs = args.supernet_training_epochs
-    # # args.epochs = 1
-    # lr_scheduler, _ = create_scheduler(args, optimizer)
-
-    # criterion = LabelSmoothingCrossEntropy()
-
     if args.mixup > 0.:
         # smoothing is handled with mixup label transform
         criterion = SoftTargetCrossEntropy()
@@ -475,13 +492,12 @@ def main(args):
         param.requires_grad = False
 
     args.lora_ranks = [args.lora_rank] * args.num_experts 
-    optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model_without_ddp, rank = args.lora_ranks)
+    replace_with_lora(model, rank = args.lora_ranks)
     print(args.lora_ranks)
     model = model.to(device)
 
-    add_lora_optimizer_params(optimizer, model, Router_gate, args)
-    lr_scheduler, _ = create_scheduler(args, optimizer)
+    lr_scheduler = add_lora_optimizer_scheduler_params(optimizer, model, Router_gate, args)
+    # lr_scheduler, _ = create_scheduler(args, optimizer)
 
     router_optimizer, router_scheduler = create_router_optimizer_and_scheduler(args, Router_gate)
 
@@ -501,9 +517,9 @@ def main(args):
 
     # evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = None, args = args, epoch = 0)
 
-    cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
-    observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
-    
+    # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
+    # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
+    # evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = writer, args = args, epoch = 0)
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
@@ -523,9 +539,12 @@ def main(args):
             choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, args= args
         )
 
-            
-        for scheduler in schedulers:
-            scheduler.step(epoch)
+        if epoch < args.router_warmup_epochs:
+            schedulers[0].step(epoch)
+        
+        else:
+            for scheduler in schedulers:
+                scheduler.step(epoch)
         # lr_scheduler.step(epoch)
 
         if args.output_dir:
@@ -542,7 +561,7 @@ def main(args):
                     'Router': Router_gate.state_dict()
                 }, checkpoint_path)
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, epoch = epoch, args = args)
 
             
         print(f"Accuracy of the network on the {len(dataset_val)} test images: {test_stats['acc1']:.1f}%")
@@ -560,8 +579,8 @@ def main(args):
 
         evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = T, writer = writer, args = args, epoch = epoch)
 
-        cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
-        observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = epoch, writer = writer, cand = cand)
+        # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
+        # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = epoch, writer = writer, cand = cand)
         
 
     total_time = time.time() - start_time
@@ -579,4 +598,3 @@ if __name__ == '__main__':
 
 
     
-
