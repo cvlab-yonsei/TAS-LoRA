@@ -5,7 +5,7 @@ for num_experts in 36
 do
     for lora_lr in 5e-4
     do
-        for router_lr in 1e-1
+        for router_lr in 5e-2
         do 
             for router_warmup_epochs in 0
             do
