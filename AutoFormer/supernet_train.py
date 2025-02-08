@@ -14,11 +14,15 @@ from timm.scheduler import create_scheduler
 from timm.optim import create_optimizer
 from timm.utils import NativeScaler
 from lib.datasets import build_dataset
-from supernet_engine import train_one_epoch, evaluate
+from supernet_engine import train_one_epoch, evaluate, evaluate_6archs
 from lib.samplers import RASampler
 from lib import utils
 from lib.config import cfg, update_config_from_file
 from model.supernet_transformer import Vision_TransformerSuper
+
+import os
+from torch.utils.tensorboard import SummaryWriter
+
 
 
 def get_args_parser():
@@ -180,6 +184,8 @@ def get_args_parser():
     parser.add_argument('--no-amp', action='store_false', dest='amp')
     parser.set_defaults(amp=True)
 
+    parser.add_argument('--supernet_pretrained_path', default=None, type=str, help='path to pretrained supernet')
+
 
     return parser
 
@@ -311,24 +317,33 @@ def main(args):
 
     if not output_dir.exists():
         output_dir.mkdir(parents=True)
-    # save config for later experiments
-    with open(output_dir / "config.yaml", 'w') as f:
-        f.write(args_text)
-    if args.resume:
-        if args.resume.startswith('https'):
-            checkpoint = torch.hub.load_state_dict_from_url(
-                args.resume, map_location='cpu', check_hash=True)
-        else:
-            checkpoint = torch.load(args.resume, map_location='cpu')
-        model_without_ddp.load_state_dict(checkpoint['model'])
-        if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
-            optimizer.load_state_dict(checkpoint['optimizer'])
-            lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
-            args.start_epoch = checkpoint['epoch'] + 1
-            if 'scaler' in checkpoint:
-                loss_scaler.load_state_dict(checkpoint['scaler'])
-            if args.model_ema:
-                utils._load_checkpoint_for_ema(model_ema, checkpoint['model_ema'])
+
+    if utils.get_rank() == 0:
+        writer = SummaryWriter(output_dir)
+    else:
+        writer = None
+
+    # # save config for later experiments
+    # with open(output_dir / "config.yaml", 'w') as f:
+    #     f.write(args_text)
+    # if args.resume:
+    #     if args.resume.startswith('https'):
+    #         checkpoint = torch.hub.load_state_dict_from_url(
+    #             args.resume, map_location='cpu', check_hash=True)
+    #     else:
+    #         checkpoint = torch.load(args.resume, map_location='cpu')
+    #     model_without_ddp.load_state_dict(checkpoint['model'])
+    #     if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
+    #         optimizer.load_state_dict(checkpoint['optimizer'])
+    #         lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
+    #         args.start_epoch = checkpoint['epoch'] + 1
+    #         if 'scaler' in checkpoint:
+    #             loss_scaler.load_state_dict(checkpoint['scaler'])
+    #         if args.model_ema:
+    #             utils._load_checkpoint_for_ema(model_ema, checkpoint['model_ema'])
+
+    ckpt = torch.load(args.supernet_pretrained_path, map_location='cpu')
+    model_without_ddp.load_state_dict(ckpt['model'])
 
     retrain_config = None
     if args.mode == 'retrain' and "RETRAIN" in cfg:
@@ -342,6 +357,8 @@ def main(args):
     print("Start training")
     start_time = time.time()
     max_accuracy = 0.0
+
+    evaluate_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = None, T = 1, writer = writer, args = args, epoch = 0)
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
@@ -372,6 +389,10 @@ def main(args):
 
         test_stats = evaluate(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config)
         print(f"Accuracy of the network on the {len(dataset_val)} test images: {test_stats['acc1']:.1f}%")
+
+        evaluate_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = None, T = 1, writer = writer, args = args, epoch = epoch)
+
+
         max_accuracy = max(max_accuracy, test_stats["acc1"])
         print(f'Max accuracy: {max_accuracy:.2f}%')
 

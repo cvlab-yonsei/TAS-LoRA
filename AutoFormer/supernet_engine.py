@@ -279,57 +279,31 @@ def evaluate(data_loader, model, device, amp=True, choices=None, mode='super', r
 
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
+def decode_cand_tuple(cand_tuple):
+    depth = cand_tuple[0]
+    return depth, list(cand_tuple[1:depth+1]), list(cand_tuple[depth + 1: 2 * depth + 1]), cand_tuple[-1]
+
 @torch.no_grad()
-def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None):
-    criterion = torch.nn.CrossEntropyLoss()
+def evaluate_6archs(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, writer = None, args = None, epoch = 0):
+    cands = []
+    cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
+    cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
+    cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216))
+    cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 216))
+    cands.append((13, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
+    cands.append((13, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 240))
 
-    metric_logger = utils.MetricLogger(delimiter="  ")
-    header = 'Test:'
+    subnet_accuracies = []
+    for i, cand in enumerate(cands):
+        depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
+        sampled_config = {}
+        sampled_config['layer_num'] = depth
+        sampled_config['mlp_ratio'] = mlp_ratio
+        sampled_config['num_heads'] = num_heads
+        sampled_config['embed_dim'] = [embed_dim]*depth
 
-    # switch to evaluation mode
-    model.eval()
-    if mode == 'super':
-        config = sample_configs(choices=choices)
-        model_module = unwrap_model(model)
-        # print(config)
-        model_module.set_sample_config(config=config)
-        
-        expert_weights = Router(preprocess_config(config, choices, device))
-        model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
-    else:
-        config = retrain_config
-        model_module = unwrap_model(model)
-        model_module.set_sample_config(config=config)
+        test_stats = evaluate(data_loader, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config)
 
-        expert_weights = Router(preprocess_config(config, choices, device))
-        model_module.set_expert_weights(expert_weights.to(device, non_blocking=True))
-
-
-    print("sampled model config: {}".format(config))
-    parameters = model_module.get_sampled_params_numel(config)
-    print("sampled model parameters: {}".format(parameters))
-
-    for images, target in metric_logger.log_every(data_loader, 10, header):
-        images = images.to(device, non_blocking=True)
-        target = target.to(device, non_blocking=True)
-        # compute output
-        if amp:
-            with torch.cuda.amp.autocast():
-                output = model(images)
-                loss = criterion(output, target)
-        else:
-            output = model(images)
-            loss = criterion(output, target)
-
-        acc1, acc5 = accuracy(output, target, topk=(1, 5))
-
-        batch_size = images.shape[0]
-        metric_logger.update(loss=loss.item())
-        metric_logger.meters['acc1'].update(acc1.item(), n=batch_size)
-        metric_logger.meters['acc5'].update(acc5.item(), n=batch_size)
-    # gather the stats from all processes
-    metric_logger.synchronize_between_processes()
-    print('* Acc@1 {top1.global_avg:.3f} Acc@5 {top5.global_avg:.3f} loss {losses.global_avg:.3f}'
-          .format(top1=metric_logger.acc1, top5=metric_logger.acc5, losses=metric_logger.loss))
-
-    return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+        if writer is not None:
+            writer.add_scalar('subnet_accs/S{}'.format(i), test_stats['acc1'], epoch)
+            print('subnet {}: {}%'.format(i, test_stats['acc1']))
