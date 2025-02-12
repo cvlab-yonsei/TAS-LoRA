@@ -209,7 +209,7 @@ def get_args_parser():
     parser.add_argument('--orthogonal_reg', type = float, default = 0.1)
     parser.add_argument('--is_noisy', action='store_true')
     parser.add_argument('--topk', type = int, default = 5)
-
+    parser.add_argument('--max_bias', type = float, default = 5.0)
 
 
     return parser
@@ -482,7 +482,7 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = args.num_experts, num_blocks = cfg.SUPERNET.DEPTH).to(device)
+    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = args.num_experts, num_blocks = cfg.SUPERNET.DEPTH, max_bias = args.max_bias).to(device)
 
     ckpt = torch.load(args.supernet_pretrained_path, map_location='cpu')
     model_without_ddp.load_state_dict(ckpt['model'])

@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import math
 
 class Router(nn.Module):
-    def __init__(self, embedding_dim, hidden_dim, num_experts, num_blocks):
+    def __init__(self, embedding_dim, hidden_dim, num_experts, num_blocks, max_bias):
         """
         input_dim: 각 레이어의 파라미터 (qkv-dim, mlp ratio, head num 등)의 차원
         hidden_dim: LSTM의 hidden state 차원
@@ -48,7 +48,7 @@ class Router(nn.Module):
             )
         )
 
-        self.init_bias(5.0)
+        self.init_bias(max_bias)
         # # Xavier initialization
         # nn.init.xavier_normal_(self.weight)
         # nn.init.xavier_normal_(self.weight_for_classifer)
