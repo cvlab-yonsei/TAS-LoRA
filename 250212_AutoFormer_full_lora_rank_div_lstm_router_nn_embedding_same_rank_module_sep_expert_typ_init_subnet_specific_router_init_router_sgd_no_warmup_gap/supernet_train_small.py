@@ -198,6 +198,7 @@ def get_args_parser():
     parser.add_argument('--router_lr', type = float, default = 5e-4)
     parser.add_argument('--router_warmup_epochs', type = int, default = 0)
     parser.add_argument('--router_warmup_lr', type = float, default = 1e-6)
+    parser.add_argument('--lora_warmup_lr', type = float, default = 1e-5)
 
     parser.add_argument('--lora_rank', type = int, default = 4)
     parser.add_argument('--router_temp_max', type = float, default = 1.0)
@@ -208,6 +209,7 @@ def get_args_parser():
     parser.add_argument('--orthogonal_reg', type = float, default = 0.1)
     parser.add_argument('--is_noisy', action='store_true')
     parser.add_argument('--topk', type = int, default = 5)
+    parser.add_argument('--router_weight_decay', type = float, default = 1e-4)
 
 
 
@@ -235,7 +237,7 @@ def replace_with_lora(model, rank=[]):
 
     model.module.head = MixtureOfLoRA_for_linear(model.module.head, rank)
 
-def add_lora_optimizer_params(optimizer, model, Router, args):
+def add_lora_optimizer_scheduler_params(optimizer, model, Router, args):
     lora_params = []
     for name, module in model.named_modules():
         if isinstance(module, MixtureOfLoRA_for_linear) or isinstance(module, MixtureOfLoRA_for_qkv):
@@ -251,6 +253,26 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
 
+    scheduler_cfg = {
+        'sched': args.sched,
+        'lr_noise': args.lr_noise,
+        'lr_noise_pct': args.lr_noise_pct,
+        'lr_noise_std': args.lr_noise_std,
+        'warmup_lr': args.lora_warmup_lr,
+        'min_lr': args.min_lr,
+        'lr_power': args.lr_power,
+        'decay_epochs': args.decay_epochs,
+        'warmup_epochs': args.router_warmup_epochs,  # 혹은 별도 args.lora_warmup_epochs
+        'cooldown_epochs': args.cooldown_epochs,
+        'patience_epochs': args.patience_epochs,
+        'decay_rate': args.decay_rate,
+        'seed': args.seed,
+        'epochs': args.epochs,
+        }
+    scheduler_cfg_ns = SimpleNamespace(**scheduler_cfg)
+    lora_scheduler, _ = create_scheduler(scheduler_cfg_ns, optimizer)
+    return lora_scheduler
+
 def create_router_optimizer_and_scheduler(args, Router):
     router_params = []
     router_params += list(Router.parameters())
@@ -258,7 +280,7 @@ def create_router_optimizer_and_scheduler(args, Router):
     router_optimizer_cfg = {
     'opt': 'sgd',
     'lr': args.router_lr,
-    'weight_decay': 0.0,
+    'weight_decay': args.router_weight_decay,
     'opt_betas': args.opt_betas,
     'clip_grad': args.clip_grad,
     'momentum': args.momentum,
@@ -295,7 +317,7 @@ def create_router_optimizer_and_scheduler(args, Router):
 
         
 def main(args):
-    os.environ["MASTER_PORT"] = "29501"
+    os.environ["MASTER_PORT"] = "29510"
     utils.init_distributed_mode(args)
     update_config_from_file(args.cfg)
 
@@ -474,8 +496,7 @@ def main(args):
     print(args.lora_ranks)
     model = model.to(device)
 
-    add_lora_optimizer_params(optimizer, model, Router_gate, args)
-    lr_scheduler, _ = create_scheduler(args, optimizer)
+    lr_scheduler = add_lora_optimizer_scheduler_params(optimizer, model, Router_gate, args)
 
     router_optimizer, router_scheduler = create_router_optimizer_and_scheduler(args, Router_gate)
 

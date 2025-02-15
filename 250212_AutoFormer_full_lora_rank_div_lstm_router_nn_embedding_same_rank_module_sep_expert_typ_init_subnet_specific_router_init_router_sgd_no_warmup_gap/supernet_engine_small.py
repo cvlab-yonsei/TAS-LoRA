@@ -387,6 +387,13 @@ def evaluate_lora_small_archs(data_loader, model, device, amp=True, choices=None
     cands = []
     cands.append((13, 3.0, 4.0, 3.0, 3.5, 3.5, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 6, 5, 7, 5, 5, 5, 6, 7, 7, 7, 7, 6, 5, 384)) 
     cands.append((13, 3.0, 3.5, 3.5, 3.5, 3.0, 3.5, 4.0, 3.5, 4.0, 4.0, 4.0, 4.0, 4.0, 7, 5, 7, 5, 6, 5, 6, 6, 6, 7, 7, 7, 7, 384))
+    cands.append((
+    13,  # DEPTH
+    3.0, 3.5, 3.0, 3.5, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 3.5, 4.0,  # MLP_RATIO
+    6, 6, 5, 7, 5, 5, 5, 6, 6, 7, 7, 6, 7,  # NUM_HEADS
+    384  # EMBED_DIM
+    )
+    )
 
 
     subnet_accuracies = []
