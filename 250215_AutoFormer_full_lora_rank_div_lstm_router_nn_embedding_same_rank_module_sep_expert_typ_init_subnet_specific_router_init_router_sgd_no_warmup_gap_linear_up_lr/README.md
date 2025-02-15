@@ -1,0 +1,1 @@
+Wamrup할때 lr을 일정하게 유지하는게 아니라, lr을 linear하게 올려줌
