@@ -155,8 +155,9 @@ class EvolutionSearcher(object):
             return False
 
         print("rank:", utils.get_rank(), cand, info['params'])
-        eval_stats = evaluate_lora(self.val_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
-        test_stats = evaluate_lora(self.test_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
+        eval_stats = evaluate_lora(self.val_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate , epoch = 100, args = self.args)
+
+        test_stats = evaluate_lora(self.test_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate, epoch = 100, args = self.args)
 
         info['acc'] = eval_stats['acc1']
         info['test_acc'] = test_stats['acc1']
@@ -513,6 +514,8 @@ def get_args_parser():
     parser.add_argument('--dist_url', default='tcp://127.0.0.1:23456', help='url used to set up distributed training')
     parser.add_argument('--amp', action='store_true')
     parser.add_argument('--no-amp', action='store_false', dest='amp')
+
+    parser.add_argument('--router_warmup_epochs', type=int, default=-1)
     parser.set_defaults(amp=True)
 
     return parser
@@ -597,13 +600,13 @@ def main(args):
         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
         model_without_ddp = model.module
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = 12, num_blocks = 14).to(device)
 
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model_without_ddp, rank = [1,2,4,8,16])
+    replace_with_lora(model_without_ddp, rank = [8] * 12)
     model = model.to(device)
 
     if args.resume:
