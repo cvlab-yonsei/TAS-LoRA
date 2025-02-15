@@ -25,7 +25,7 @@ from model.module.qkv_super import qkv_super
 from model.supernet_transformer import TransformerEncoderLayer
 from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
-import torch.nn as nn 
+import torch.nn as nn
 from model.module.router import Router
 from types import SimpleNamespace
 
@@ -132,7 +132,7 @@ def get_args_parser():
 
     parser.add_argument('--repeated-aug', action='store_true')
     parser.set_defaults(repeated_aug=True)
-    
+
     parser.add_argument('--no-repeated-aug', action='store_false', dest='repeated_aug')
 
 
@@ -230,7 +230,7 @@ def replace_with_lora(model, rank=[]):
 
             elif hasattr(m, 'qkv') and isinstance(m.qkv, qkv_super):
                 m.qkv = MixtureOfLoRA_for_qkv(m.qkv, rank)
-                
+
             if hasattr(m, 'proj'):
                 m.proj = MixtureOfLoRA_for_linear(m.proj, rank)
                 print('add proj')
@@ -253,9 +253,9 @@ def add_lora_optimizer_scheduler_params(optimizer, model, Router, args):
                 # print(param_name)
                 if 'original_layer' not in param_name:
                     lora_params.append(param)
-                    
+
                     # lora_params += list(module.parameters())
-    
+
     args.lora_lr = args.lora_lr * args.batch_size * utils.get_world_size() / 512.0
     args.router_lr = args.router_lr * args.batch_size * utils.get_world_size() / 512.0
     optimizer.add_param_group({'params': lora_params, 'lr': args.lora_lr})
@@ -323,7 +323,7 @@ def create_router_optimizer_and_scheduler(args, Router):
     return router_optimizer, router_scheduler
 
 
-        
+
 def main(args):
 
     utils.init_distributed_mode(args)
@@ -457,7 +457,7 @@ def main(args):
         writer = SummaryWriter(output_dir)
     else:
         writer = None
-    
+
     # save config for later experiments
     with open(output_dir / "config.yaml", 'w') as f:
         f.write(args_text)
@@ -499,7 +499,7 @@ def main(args):
     for param in model.parameters():
         param.requires_grad = False
 
-    args.lora_ranks = [args.lora_rank] * args.num_experts 
+    args.lora_ranks = [args.lora_rank] * args.num_experts
     replace_with_lora(model, rank = args.lora_ranks)
     print(args.lora_ranks)
     model = model.to(device)
@@ -511,7 +511,7 @@ def main(args):
 
     optimizers = [optimizer, router_optimizer]
     schedulers = [lr_scheduler, router_scheduler]
-    
+
     # for i, param_group in enumerate(optimizer.param_groups):
     #     print(f"Parameter group {i}:")
     #     for param in param_group['params']:
@@ -543,13 +543,13 @@ def main(args):
             optimizers, device, epoch, loss_scaler,
             args.clip_grad, model_ema, mixup_fn,
             amp=args.amp, teacher_model=teacher_model,
-            teach_loss=teacher_loss,
+            #333teach_loss=teacher_loss,
             choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, writer = writer, args= args
         )
 
         if epoch < args.router_warmup_epochs:
             schedulers[0].step(epoch)
-        
+
         else:
             for scheduler in schedulers:
                 scheduler.step(epoch)
@@ -589,13 +589,13 @@ def main(args):
 
         # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
         # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = epoch, writer = writer, cand = cand)
-        
+
 
     total_time = time.time() - start_time
     total_time_str = str(datetime.timedelta(seconds=int(total_time)))
     print('Training time {}'.format(total_time_str))
 
-    
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser('AutoFormer training and evaluation script', parents=[get_args_parser()])
@@ -605,4 +605,4 @@ if __name__ == '__main__':
     main(args)
 
 
-    
+

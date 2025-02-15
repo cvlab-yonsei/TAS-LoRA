@@ -1,7 +1,7 @@
-for max_bias in 10 100 1
+for max_bias in 5
 do
 
-for lora_warmup_lr in 1e-5
+for lora_warmup_lr in 1e-4 5e-5
 do
 
 for num_experts in 12
