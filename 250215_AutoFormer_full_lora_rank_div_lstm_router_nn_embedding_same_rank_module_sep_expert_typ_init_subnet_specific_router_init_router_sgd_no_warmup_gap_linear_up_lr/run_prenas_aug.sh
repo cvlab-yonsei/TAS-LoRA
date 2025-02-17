@@ -1,4 +1,7 @@
-for lora_warmup_lr in 1e-5 1e-6
+for max_bias in 3 1 
+do
+
+for lora_warmup_lr in 1e-5 
 do
 
 for num_experts in 12
@@ -18,11 +21,12 @@ do
                     --batch-size 128 --num_workers 5 --lora_rank 8\
                     --supernet_pretrained_path ../autoformer_t_450ep.pth \
                     --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
-                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr
+                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias
                 done
             done
         done
     done
+done
 done
 done
 done
