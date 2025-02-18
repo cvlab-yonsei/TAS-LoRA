@@ -218,6 +218,7 @@ def get_args_parser():
     parser.add_argument('--is_noisy', action='store_true')
     parser.add_argument('--topk', type = int, default = 5)
     parser.add_argument('--max_bias', type = float, default = 5.0)
+    parser.add_argument('--router_weight_decay', type = float, default = 0)
 
 
     return parser
@@ -288,7 +289,7 @@ def create_router_optimizer_and_scheduler(args, Router):
     router_optimizer_cfg = {
     'opt': 'sgd',
     'lr': args.router_lr,
-    'weight_decay': 0.0,
+    'weight_decay': args.router_weight_decay,
     'opt_betas': args.opt_betas,
     'clip_grad': args.clip_grad,
     'momentum': args.momentum,
