@@ -1,4 +1,4 @@
-for lora_warmup_lr in 1e-5 2.5e-6
+for lora_warmup_lr in 1e-5
 do
 
 for lora_rank in 32
