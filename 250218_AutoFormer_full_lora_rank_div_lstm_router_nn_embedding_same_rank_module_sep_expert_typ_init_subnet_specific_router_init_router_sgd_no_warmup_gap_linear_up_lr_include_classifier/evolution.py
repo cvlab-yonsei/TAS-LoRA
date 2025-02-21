@@ -155,8 +155,8 @@ class EvolutionSearcher(object):
             return False
 
         print("rank:", utils.get_rank(), cand, info['params'])
-        eval_stats = evaluate_lora(self.val_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
-        test_stats = evaluate_lora(self.test_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate)
+        eval_stats = evaluate_lora(self.val_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate, args = self.args)
+        test_stats = evaluate_lora(self.test_loader, self.model, self.device, amp=self.args.amp, choices = self.choices, mode='retrain', retrain_config=sampled_config, Router = self.Router_gate, args = self.args)
 
         info['acc'] = eval_stats['acc1']
         info['test_acc'] = test_stats['acc1']
@@ -339,15 +339,20 @@ class EvolutionSearcher(object):
             self.save_checkpoint()
 
         for i, cand in enumerate(self.keep_top_k[50]):
-            print('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
-                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
-            
-            logging.info('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
-                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
+            log_message = 'No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']
+            )
+
+            # 터미널에 출력
+            print(log_message)
+
+            # 로그 파일에 저장
+            with open(f"{args.output_dir}/log.txt", "a") as log_file:  # "a" 모드: 기존 로그 유지하며 추가
+                log_file.write(log_message + "\n")  # 개행 문자 추가하여 줄바꿈 유지
 
 def get_args_parser():
     parser = argparse.ArgumentParser('DeiT training and evaluation script', add_help=False)
-    parser.add_argument('--batch-size', default=64, type=int)
+    parser.add_argument('--batch-size', default=256, type=int)
 
     # evolution search parameters
     parser.add_argument('--max-epochs', type=int, default=20)
@@ -524,6 +529,7 @@ def main(args):
 
     device = torch.device(args.device)
 
+    args.router_warmup_epochs = -1
     print(args)
     args_text = yaml.safe_dump(args.__dict__, default_flow_style=False)
     # save config for later experiments
@@ -597,13 +603,13 @@ def main(args):
         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
         model_without_ddp = model.module
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = 12, num_blocks = cfg.SUPERNET.DEPTH, max_bias = 3).to(device)
 
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
 
-    replace_with_lora(model_without_ddp, rank = [1,2,4,8,16])
+    replace_with_lora(model_without_ddp, rank = [8] * 12)
     model = model.to(device)
 
     if args.resume:

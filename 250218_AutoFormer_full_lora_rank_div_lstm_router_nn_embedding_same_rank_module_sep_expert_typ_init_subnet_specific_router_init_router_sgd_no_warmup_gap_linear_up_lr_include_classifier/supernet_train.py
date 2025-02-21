@@ -320,6 +320,7 @@ def main(args):
 
     utils.init_distributed_mode(args)
     update_config_from_file(args.cfg)
+    args.router_warmup_epochs = -1
 
     print(args)
     args_text = yaml.safe_dump(args.__dict__, default_flow_style=False)

@@ -283,13 +283,23 @@ class EvolutionSearcher(object):
             self.save_checkpoint()
 
         for i, cand in enumerate(self.keep_top_k[50]):
-            print('No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
-                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']))
-              
+            log_message = 'No.{} {} Top-1 val acc = {}, Top-1 test acc = {}, params = {}'.format(
+                i + 1, cand, self.vis_dict[cand]['acc'], self.vis_dict[cand]['test_acc'], self.vis_dict[cand]['params']
+            )
+
+            # 터미널에 출력
+            print(log_message)
+
+            # 로그 파일에 저장
+            with open(f"{args.output_dir}/log.txt", "a") as log_file:  # "a" 모드: 기존 로그 유지하며 추가
+                log_file.write(log_message + "\n")  # 개행 문자 추가하여 줄바꿈 유지
+                        
+            
+
 
 def get_args_parser():
     parser = argparse.ArgumentParser('DeiT training and evaluation script', add_help=False)
-    parser.add_argument('--batch-size', default=64, type=int)
+    parser.add_argument('--batch-size', default=256, type=int)
 
     # evolution search parameters
     parser.add_argument('--max-epochs', type=int, default=20)
@@ -441,7 +451,7 @@ def get_args_parser():
     parser.add_argument('--start_epoch', default=0, type=int, metavar='N',
                         help='start epoch')
     parser.add_argument('--eval', action='store_true', help='Perform evaluation only')
-    parser.add_argument('--num_workers', default=10, type=int)
+    parser.add_argument('--num_workers', default=5, type=int)
     parser.add_argument('--dist-eval', action='store_true', default=False, help='Enabling distributed evaluation')
     parser.add_argument('--pin-mem', action='store_true',
                         help='Pin CPU memory in DataLoader for more efficient (sometimes) transfer to GPU.')
