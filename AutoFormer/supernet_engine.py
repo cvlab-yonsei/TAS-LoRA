@@ -311,19 +311,20 @@ def evaluate_6archs(data_loader, model, device, amp=True, choices=None, mode='su
 
 def observe_featmap_sim(images, model, device):
     cands = []
-    cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
-    cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
-    cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 192))
-    cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 192))
-    cands.append((13, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192))
-    cands.append((13, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 192))
+    cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
+    cands.append((12, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 240))
+    cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 240))
+    cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 240))
+    cands.append((14, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 4, 240))
+    cands.append((14, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 3, 4, 240))
 
     feature_maps = []
     def hook_fn(module, input, output):
         feature_maps.append(output)
 
-    hook = model.blocks[-1].register_forward_hook(hook_fn)
+    hook = model.norm.register_forward_hook(hook_fn)
 
+    model.eval()
     for i, cand in enumerate(cands):
         depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
         sampled_config = {}
@@ -345,18 +346,21 @@ def observe_featmap_sim(images, model, device):
     from sklearn.metrics.pairwise import cosine_similarity
 
     # 1. Feature map 리스트를 Tensor로 변환 (각 feature map을 Flatten)
-    flattened_features = [f.view(f.shape[0], -1).mean(dim=0).cpu().detach().numpy() for f in feature_maps]  # (N, D) -> (D,)
+    flattened_features = [f[:,:].view(f.shape[0], -1).cpu().detach() for f in feature_maps]  # (N, D) -> (D,)
+    for f in feature_maps:
+        print(f.shape)
 
     # 2. Similarity Matrix 계산 (코사인 유사도)
     sim_matrix = np.zeros((len(flattened_features), len(flattened_features)))
 
     for i in range(len(flattened_features)):
         for j in range(len(flattened_features)):
-            sim_matrix[i, j] = cosine_similarity(
-                flattened_features[i].reshape(1, -1), 
-                flattened_features[j].reshape(1, -1)
-            )[0, 0]  # (1,1) 스칼라 값 추출
+            sim_matrix[i, j] = torch.nn.functional.cosine_similarity(
+                flattened_features[i], 
+                flattened_features[j], dim = 1
+            ).mean()
 
+    print(torch.tensor(sim_matrix))
     # 3. 히트맵 그리기
     plt.figure(figsize=(6, 5))
     sns.heatmap(sim_matrix, annot=True, cmap="coolwarm", fmt=".2f")
@@ -368,4 +372,76 @@ def observe_featmap_sim(images, model, device):
 
 
 
+# def observe_featmap_sim(images, model, device):
 
+#     def centered_kernel_alignment(K, L):
+#         """Computes CKA similarity between two Gram matrices."""
+#         def hsic(K, L):
+#             return np.trace(K @ L) / (np.linalg.norm(K, 'fro') * np.linalg.norm(L, 'fro'))
+        
+#         return hsic(K, L)
+
+#     def gram_linear(X):
+#         """Computes the linear kernel Gram matrix."""
+#         return X @ X.T
+
+#     cands = []
+#     cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
+#     cands.append((12, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 240))
+#     cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 240))
+#     cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 240))
+#     cands.append((14, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 4, 240))
+#     cands.append((14, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 3, 4, 240))
+
+#     feature_maps = []
+#     def hook_fn(module, input, output):
+#         feature_maps.append(output)
+
+#     hook = model.norm.register_forward_hook(hook_fn)
+
+#     model.eval()
+#     for i, cand in enumerate(cands):
+#         depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
+#         sampled_config = {}
+#         sampled_config['layer_num'] = depth
+#         sampled_config['mlp_ratio'] = mlp_ratio
+#         sampled_config['num_heads'] = num_heads
+#         sampled_config['embed_dim'] = [embed_dim]*depth
+
+#         model_module = unwrap_model(model)
+#         model_module.set_sample_config(config=sampled_config)
+
+#         images = images.to(device, non_blocking=True)
+#         output = model_module(images)
+
+#     import torch
+#     import numpy as np
+#     import matplotlib.pyplot as plt
+#     import seaborn as sns
+#     from sklearn.metrics.pairwise import cosine_similarity
+
+#     # 1. Feature map 리스트를 Tensor로 변환 (각 feature map을 Flatten)
+#     flattened_features = [f[:,:].view(f.shape[0], -1).cpu().detach().numpy() for f in feature_maps]  # (N, D) -> (D,)
+
+#     # 2. Similarity Matrix 계산 (코사인 유사도)
+#     sim_matrix = np.zeros((len(flattened_features), len(flattened_features)))
+
+#     for i in range(len(flattened_features)):
+#         for j in range(len(flattened_features)):
+#             X = flattened_features[i]
+#             Y = flattened_features[j]
+            
+#             # Gram matrix (linear kernel)
+#             K = gram_linear(X)
+#             L = gram_linear(Y)
+            
+#             # Compute CKA
+#             sim_matrix[i, j] = centered_kernel_alignment(K, L)
+
+#     # 3. 히트맵 그리기
+#     plt.figure(figsize=(6, 5))
+#     sns.heatmap(sim_matrix, annot=True, cmap="coolwarm", fmt=".2f")
+#     plt.title("Feature Map Similarity (Cosine)")
+#     plt.xlabel("Candidate Index")
+#     plt.ylabel("Candidate Index")
+#     plt.savefig("feature_map_similarity.pdf")

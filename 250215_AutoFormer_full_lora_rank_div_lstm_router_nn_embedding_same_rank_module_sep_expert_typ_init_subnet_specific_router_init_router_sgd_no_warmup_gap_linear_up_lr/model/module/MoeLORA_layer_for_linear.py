@@ -134,7 +134,8 @@ class MixtureOfLoRA_for_linear(nn.Module):
 
             original_output = self.original_layer(x)  # Shape: (batch_size, out_features)
 
-
+            print(original_output.norm()/lora_output.norm())
+            print(f'weight: {self.original_layer.weight.norm()/weighted_lora_weight.norm()}')
             
             return original_output + lora_output * self.alpha
 
