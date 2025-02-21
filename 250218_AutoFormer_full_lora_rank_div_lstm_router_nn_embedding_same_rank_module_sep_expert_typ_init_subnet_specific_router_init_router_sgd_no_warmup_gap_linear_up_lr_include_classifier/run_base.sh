@@ -7,9 +7,9 @@ do
 for lora_warmup_lr in 1e-5 
 do
 
-for num_experts in 27
+for num_experts in 18
 do
-    for lora_lr in 0.000125
+    for lora_lr in 5e-4 2.5e-4
     do
         for router_lr in 1e-1
         do 

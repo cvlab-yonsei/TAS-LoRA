@@ -46,7 +46,6 @@ def preprocess_config(config, choices, device):
 
     config['depth'] = [config['layer_num']] * config['layer_num']
 
-    print(choices)
     int_choices = {}
     for k, v in choices.items():
         index_dict = {value_: idx for idx, value_ in enumerate(v)}
