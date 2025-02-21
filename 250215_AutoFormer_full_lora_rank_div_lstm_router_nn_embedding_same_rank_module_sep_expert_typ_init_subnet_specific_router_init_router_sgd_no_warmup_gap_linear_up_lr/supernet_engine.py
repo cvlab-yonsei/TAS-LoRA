@@ -549,6 +549,7 @@ def observe_featmap_sim(images, model, Router, choices, device):
                 flattened_features[j], dim = 1
             ).mean()
 
+
     print(torch.tensor(sim_matrix))
 
     # 3. 히트맵 그리기
