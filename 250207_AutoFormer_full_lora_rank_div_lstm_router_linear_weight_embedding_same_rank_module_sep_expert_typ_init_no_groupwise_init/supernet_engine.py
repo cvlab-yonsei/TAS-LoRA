@@ -506,3 +506,56 @@ def observe_lora_outputs(data_loader, model, device, amp=True, choices=None, mod
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
     
 
+@torch.no_grad()
+def observe_lora_sim(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1):
+    criterion = torch.nn.CrossEntropyLoss()
+
+    metric_logger = utils.MetricLogger(delimiter="  ")
+    header = 'Test:'
+
+    for m in model.modules():
+        if hasattr(m, 'observe_lora_output'):
+            print(m.observe_lora_output)
+            m.observe_lora_output = True
+            print(m.observe_lora_output)
+
+    # switch to evaluation mode
+    model.eval()
+    if mode == 'super':
+        config = sample_configs(choices=choices)
+        model_module = unwrap_model(model)
+        # print(config)
+        model_module.set_sample_config(config=config)
+        
+        expert_weights = Router(preprocess_config(config, choices, device), T)
+        for exp in expert_weights:
+            exp.to(device, non_blocking=True)
+
+        model_module.set_expert_weights(expert_weights)
+    else:
+        config = retrain_config
+        model_module = unwrap_model(model)
+        model_module.set_sample_config(config=config)
+
+        expert_weights = Router(preprocess_config(config, choices, device), T)
+        for exp in expert_weights:
+            exp.to(device, non_blocking=True)
+        model_module.set_expert_weights(expert_weights)
+
+
+    print("sampled model config: {}".format(config))
+    parameters = model_module.get_sampled_params_numel(config)
+    print("sampled model parameters: {}".format(parameters))
+
+    images, target = next(iter(data_loader))
+    
+    images = images.to(device, non_blocking=True)
+    target = target.to(device, non_blocking=True)
+    # compute output
+    if amp:
+        with torch.cuda.amp.autocast():
+            output = model(images)
+            loss = criterion(output, target)
+    else:
+        output = model(images)
+        loss = criterion(output, target)

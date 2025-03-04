@@ -28,7 +28,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
         self.samples = {}
         self.lora_outputs = {}
 
-        self.similarity = None
+        self.register_buffer('similarity', None)
         self.original_lora_ratio = None
 
 
@@ -98,7 +98,7 @@ class MixtureOfLoRA_for_qkv(nn.Module):
                 for j in range(self.num_experts):
                     sim_list[i, j] = torch.nn.functional.cosine_similarity(lora_outputs[i].view(batch_size, -1), lora_outputs[j].view(batch_size, -1), dim=1).abs().mean().item()
 
-            self.similarity = sim_list
+            self.similarity = torch.tensor(sim_list)
 
             
 
