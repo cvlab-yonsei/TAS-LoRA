@@ -39,6 +39,8 @@ class MixtureOfLoRA_for_qkv(nn.Module):
         self.expert_weights = None
         self.orthogonal_loss = None
 
+        self.register_buffer('merged_weights', None)
+
         self.reset_parameters()
 
     def reset_parameters(self):
@@ -139,6 +141,30 @@ class MixtureOfLoRA_for_qkv(nn.Module):
 
             return original_output + lora_output * self.alpha
 
+    def merge_weights(self):
+        original_weight = self.original_layer.weight
+        expert_weights = self.expert_weights
+
+        if expert_weights is None:
+            self.merged_weights = original_weight
+
+        else:
+            lora_weights = []
+            for i in range(self.num_experts):
+                # print(self.samples['weights_a'][i].shape, self.samples['weights_b'][i].shape)
+                lora_weight = self.lora_b[i] @ self.lora_a[i] / self.ranks[i]
+
+                # print(lora_weight.shape)
+                lora_weights.append(lora_weight)
+
+            # Calculate weighted sum of the lora_weights
+            weighted_lora_weight = torch.zeros_like(lora_weights[0])
+            for i in range(self.num_experts):
+                # print(expert_weights[i].shape, lora_weights[i].shape)
+                # print(expert_weights[i])
+                weighted_lora_weight += expert_weights[i] * lora_weights[i]
+
+            self.merged_weights = original_weight + weighted_lora_weight * self.alpha
 
 def sample_weight(weight, sample_in_dim, sample_out_dim):
 
