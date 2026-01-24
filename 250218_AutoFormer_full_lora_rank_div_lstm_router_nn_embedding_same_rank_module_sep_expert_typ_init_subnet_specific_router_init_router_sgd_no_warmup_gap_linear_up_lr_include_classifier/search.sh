@@ -7,7 +7,7 @@ BASE_CMD="python -m torch.distributed.launch --nproc_per_node=4 --use_env evolut
 
 # 실험할 param limit 범위 설정
 LOWER_LIMIT=5.5
-UPPER_LIMIT=9.0
+UPPER_LIMIT=6
 STEP=0.5
 
 # 반복 실행

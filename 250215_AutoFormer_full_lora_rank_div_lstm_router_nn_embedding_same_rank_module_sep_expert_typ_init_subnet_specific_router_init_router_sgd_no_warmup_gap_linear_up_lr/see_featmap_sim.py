@@ -504,8 +504,8 @@ def main(args):
     model = model.to(device)
 
     ckpt = torch.load(args.supernet_pretrained_path, map_location='cpu')
-    model_without_ddp.load_state_dict(ckpt['model'])
-    Router_gate.load_state_dict(ckpt['Router'])
+    model_without_ddp.load_state_dict(ckpt['model'], strict=False)
+    Router_gate.load_state_dict(ckpt['Router'], strict=False)
 
     lr_scheduler = add_lora_optimizer_scheduler_params(optimizer, model, Router_gate, args)
     # lr_scheduler, _ = create_scheduler(args, optimizer)

@@ -14,7 +14,7 @@ from timm.scheduler import create_scheduler
 from timm.optim import create_optimizer
 from timm.utils import NativeScaler
 from lib.datasets import build_dataset
-from supernet_engine import train_one_epoch, train_one_epoch_lora, evaluate, evaluate_lora
+from supernet_engine import evaluate_lora
 from lib.samplers import RASampler
 from lib import utils
 from lib.config import cfg, update_config_from_file
@@ -192,6 +192,20 @@ def get_args_parser():
     # parser.add_argument('--supernet_finetune_lr', type = float, default = 1e-5)
     parser.add_argument('--lora_lr', type = float, default = 5e-4)
     parser.add_argument('--router_lr', type = float, default = 5e-4)
+    parser.add_argument('--router_warmup_epochs', type = int, default = -1)
+    parser.add_argument('--router_warmup_lr', type = float, default = 1e-6)
+    parser.add_argument('--lora_warmup_lr', type = float, default = 1e-5)
+
+    parser.add_argument('--lora_rank', type = int, default = 4)
+    parser.add_argument('--router_temp_max', type = float, default = 1.0)
+    parser.add_argument('--router_temp_min', type = float, default = 1.0)
+    parser.add_argument('--supernet_pretrained_path', type = str, default = '')
+    parser.add_argument('--alpha', type = float, default = 1.0)
+    parser.add_argument('--num_experts', type = int, default = 5)
+    parser.add_argument('--orthogonal_reg', type = float, default = 0.1)
+    parser.add_argument('--is_noisy', action='store_true')
+    parser.add_argument('--topk', type = int, default = 5)
+    parser.add_argument('--max_bias', type = float, default = 5.0)
 
 
     return parser
@@ -237,7 +251,7 @@ def add_lora_optimizer_params(optimizer, model, Router, args):
     router_params = []
     router_params += list(Router.parameters())
     optimizer.add_param_group({'params': router_params, 'lr': args.router_lr})
-    print(router_params)
+    # print(router_params)
 
 
         
@@ -260,6 +274,8 @@ def main(args):
 
     dataset_train, args.nb_classes = build_dataset(is_train=True, args=args)
     dataset_val, _ = build_dataset(is_train=False, args=args)
+
+    args.router_warmup_epochs = -1
 
     if args.distributed:
         num_tasks = utils.get_world_size()
@@ -410,7 +426,7 @@ def main(args):
     start_time = time.time()
     max_accuracy = 0.0
 
-    Router_gate = Router(input_dim = 14, output_dim = 64, num_layers=2, hidden_dim=128, num_experts = 5).to(device)
+    Router_gate = Router(embedding_dim = 64, hidden_dim = 128, num_experts = 12, num_blocks = cfg.SUPERNET.DEPTH, max_bias = 3).to(device)
 
     # ckpt = torch.load('../autoformer_t_500ep.pth', map_location='cpu')
     # model_without_ddp.load_state_dict(ckpt['model'])
@@ -420,7 +436,7 @@ def main(args):
         param.requires_grad = False
 
     optimizer = create_optimizer(args, model_without_ddp)
-    replace_with_lora(model, rank = [4, 8, 16, 32, 64])
+    replace_with_lora(model_without_ddp, rank = [8] * 12)
     model = model.to(device)
 
     add_lora_optimizer_params(optimizer, model, Router_gate, args)
@@ -450,16 +466,53 @@ def main(args):
         Router_ckpt = torch.load(args.resume, map_location='cpu')
         Router_gate.load_state_dict(Router_ckpt['Router'])
 
-    cands = []
-    cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 192)) 
-    cands.append((12, 4, 4, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 192))
-    cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216))
-    cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 216))
-    cands.append((13, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
-    cands.append((13, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 240))
+    subnet_configs = {
+    "config1":  (12, 3.5, 4, 4, 4, 4, 4, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 4, 3, 4, 4, 3, 3, 3, 3, 3, 4, 3, 192),
+    "config2":  (12, 4, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 3.5, 4, 3.5, 4, 4, 3, 4, 3, 4, 3, 3, 3, 3, 4, 4, 3, 192),
+    "config3":  (12, 4, 4, 3.5, 4, 3.5, 4, 4, 4, 4, 3.5, 4, 3.5, 3, 4, 4, 3, 3, 3, 4, 3, 3, 4, 4, 3, 216),
+    "config4":  (12, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 4, 4, 3, 4, 3, 4, 4, 3, 3, 4, 4, 216),
+    "config5":  (12, 3.5, 3.5, 3.5, 4, 4, 3.5, 4, 4, 4, 4, 3.5, 3.5, 4, 4, 3, 3, 3, 4, 3, 4, 4, 3, 3, 3, 240),
+    "config6":  (12, 4, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 3, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4, 240),
+    "config7":  (13, 3.5, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5,  4, 4, 3.5, 3.5, 3.5, 4, 4, 3, 3, 4, 4, 3, 4, 3, 3, 3, 4, 3, 192),
+    "config8":  (13, 4, 3.5, 3.5, 4, 3.5, 3.5, 4, 3.5, 4, 4, 3.5, 4, 4, 4, 4, 3, 4, 3, 3, 4, 3, 4, 4, 4, 4, 3, 192),
+    "config9":  (13, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 3, 4, 3, 3, 216),
+    "config10": (13, 3.5, 4, 4, 4, 3.5, 4, 4, 3.5, 4, 4, 3.5, 4, 3.5, 3, 4, 3, 3, 3, 4, 3, 3, 4, 3, 4, 3, 3, 216),
+    "config11": (13, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 4, 3.5, 4, 3.5, 3.5, 3.5, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 3, 3, 4, 240),
+    "config12": (13, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 3.5, 4, 3.5, 4, 3.5, 4, 4, 4, 3, 3, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 240),
+    "config13": (14, 3.5, 4, 4, 4, 4, 3.5, 4, 4, 4, 4, 4, 3.5, 3.5, 4, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4, 3, 4, 3, 3, 192),
+    "config14": (14, 4, 4, 4, 3.5, 4, 4, 3.5, 4, 3.5, 4, 3.5, 3.5, 4, 4, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 192),
+    "config15": (14, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 4, 3.5, 4, 4, 3, 4, 4, 3, 3, 3, 3, 3, 4, 3, 3, 4, 4, 4, 216),
+    "config16": (14, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3.5, 3.5, 4, 3, 4, 3, 4, 4, 3, 4, 3, 4, 4, 3, 4, 3, 216),
+    "config17": (14, 4, 4, 4, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 3.5, 4, 3, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 4, 3, 240),
+    "config18": (14, 3.5, 3.5, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 3, 3, 4, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 4, 240),
+}
+
+    checkpoint_paths = {
+        "config1": "/home/data_jm/subnets_from_scratch/config1_18/config1/checkpoint.pth",
+        "config2": "/home/data_jm/subnets_from_scratch/config1_18/config2/checkpoint.pth",
+        "config3": "/home/data_jm/subnets_from_scratch/config1_18/config3/checkpoint.pth",
+        "config4": "/home/data_jm/subnets_from_scratch/config1_18/config4/checkpoint.pth",
+        "config5": "/home/data_jm/subnets_from_scratch/config1_18/config5/checkpoint.pth",
+        "config6": "/home/data_jm/subnets_from_scratch/config1_18/config6/checkpoint.pth",
+        "config7": "/home/data_jm/subnets_from_scratch/config1_18/config7/checkpoint.pth",
+        "config8": "/home/data_jm/subnets_from_scratch/config1_18/config8/checkpoint.pth",
+        "config9": "/home/data_jm/subnets_from_scratch/config1_18/config9/checkpoint.pth",
+        "config10": "/home/data_jm/subnets_from_scratch/config1_18/config10/checkpoint.pth",
+        "config11": "/home/data_jm/subnets_from_scratch/config1_18/config11/checkpoint.pth",
+        "config12": "/home/data_jm/subnets_from_scratch/config1_18/config12/checkpoint.pth",
+        "config13": "/home/data_jm/subnets_from_scratch/config1_18/config13/checkpoint.pth",
+        "config14": "/home/data_jm/subnets_from_scratch/config1_18/config14/checkpoint.pth",
+        "config15": "/home/data_jm/subnets_from_scratch/config1_18/config15/checkpoint.pth",
+        "config16": "/home/data_jm/subnets_from_scratch/config1_18/config16/checkpoint.pth",
+        "config17": "/home/data_jm/subnets_from_scratch/config1_18/config17/checkpoint.pth",
+        "config18": "/home/data_jm/subnets_from_scratch/config1_18/config18/checkpoint.pth",
+    }
+
+    configs = ['config3', 'config4', 'config5', 'config6', 'config7', 'config8', 'config9', 'config10', 'config11', 'config12', 'config13', 'config14', 'config15', 'config16', 'config17', 'config18']
 
     subnet_accuracies = []
-    for i, cand in enumerate(cands):
+    for i, config in enumerate(configs):
+        cand = subnet_configs[config]
         depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
         sampled_config = {}
         sampled_config['layer_num'] = depth
@@ -467,14 +520,15 @@ def main(args):
         sampled_config['num_heads'] = num_heads
         sampled_config['embed_dim'] = [embed_dim]*depth
 
-        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = 'retrain', retrain_config=sampled_config, Router = Router_gate)
+        test_stats = evaluate_lora(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 100, args = args)
+
             
         print(f"{i}'th accuracy:\t{test_stats['acc1']:.1f}%")
         subnet_accuracies.append(test_stats['acc1'])
 
     # Log retrain configs and accuracies
     log_stats = {'subnet_accuracies': subnet_accuracies,
-                 'sampled_config': cands}
+                 'sampled_config': configs}
 
 
     if args.output_dir and utils.is_main_process():

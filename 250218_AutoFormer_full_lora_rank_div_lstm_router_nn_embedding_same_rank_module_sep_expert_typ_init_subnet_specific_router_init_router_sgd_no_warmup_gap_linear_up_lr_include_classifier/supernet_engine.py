@@ -14,6 +14,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from model.module.MoeLORA_layer_for_linear import MixtureOfLoRA_for_linear
 from model.module.MoeLORA_layer_for_qkv import MixtureOfLoRA_for_qkv
+import torch.nn.functional as F
 
 def assign_groups(block_specs, num_modules):
     block_specs = block_specs.squeeze(0)
@@ -169,6 +170,19 @@ def train_one_epoch_lora(model: torch.nn.Module, criterion: torch.nn.Module,
             config = retrain_config
             model_module = unwrap_model(model)
             model_module.set_sample_config(config=config)
+
+            block_specs = preprocess_config(config, choices, device)
+            group_info = assign_groups(block_specs, 4)
+
+            if epoch < args.router_warmup_epochs:
+                expert_weights = Router(block_specs, T, group_info, warmup=True)
+            else:
+                expert_weights = Router(block_specs, T, group_info, warmup=False)
+
+                
+            for exp in expert_weights:
+                exp.to(device, non_blocking=True)
+            model_module.set_expert_weights(expert_weights)
             
         if mixup_fn is not None:
             samples, targets = mixup_fn(samples, targets)
@@ -487,6 +501,89 @@ def observe_lora_outputs(data_loader, model, device, amp=True, choices=None, mod
 
     return {k: meter.global_avg for k, meter in metric_logger.meters.items()}
     
+subnet_configs = {
+    # "config1":  (12, 3.5, 4, 4, 4, 4, 4, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 4, 3, 4, 4, 3, 3, 3, 3, 3, 4, 3, 192),
+    # "config2":  (12, 4, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 3.5, 4, 3.5, 4, 4, 3, 4, 3, 4, 3, 3, 3, 3, 4, 4, 3, 192),
+    "config3":  (12, 4, 4, 3.5, 4, 3.5, 4, 4, 4, 4, 3.5, 4, 3.5, 3, 4, 4, 3, 3, 3, 4, 3, 3, 4, 4, 3, 216),
+    "config4":  (12, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 4, 4, 3, 4, 3, 4, 4, 3, 3, 4, 4, 216),
+    "config5":  (12, 3.5, 3.5, 3.5, 4, 4, 3.5, 4, 4, 4, 4, 3.5, 3.5, 4, 4, 3, 3, 3, 4, 3, 4, 4, 3, 3, 3, 240),
+    "config6":  (12, 4, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 3, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4, 240),
+    "config7":  (13, 3.5, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 3.5, 3.5, 3.5, 4, 4, 3, 3, 4, 4, 3, 4, 3, 3, 3, 4, 3, 192),
+    "config8":  (13, 4, 3.5, 3.5, 4, 3.5, 3.5, 4, 3.5, 4, 4, 3.5, 4, 4, 4, 4, 3, 4, 3, 3, 4, 3, 4, 4, 4, 4, 3, 192),
+    "config9":  (13, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 3, 4, 3, 3, 216),
+    "config10": (13, 3.5, 4, 4, 4, 3.5, 4, 4, 3.5, 4, 4, 3.5, 4, 3.5, 3, 4, 3, 3, 3, 4, 3, 3, 4, 3, 4, 3, 3, 216),
+    "config11": (13, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 4, 3.5, 4, 3.5, 3.5, 3.5, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 3, 3, 4, 240),
+    "config12": (13, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 3.5, 4, 3.5, 4, 3.5, 4, 4, 4, 3, 3, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 240),
+    "config13": (14, 3.5, 4, 4, 4, 4, 3.5, 4, 4, 4, 4, 4, 3.5, 3.5, 4, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4, 3, 4, 3, 3, 192),
+    "config14": (14, 4, 4, 4, 3.5, 4, 4, 3.5, 4, 3.5, 4, 3.5, 3.5, 4, 4, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 192),
+    "config15": (14, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 3.5, 4, 4, 3.5, 4, 4, 3, 4, 4, 3, 3, 3, 3, 3, 4, 3, 3, 4, 4, 4, 216),
+    "config16": (14, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3.5, 3.5, 4, 3, 4, 3, 4, 4, 3, 4, 3, 4, 4, 3, 4, 3, 216),
+    "config17": (14, 4, 4, 4, 3.5, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 3.5, 4, 3, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 4, 3, 240),
+    "config18": (14, 3.5, 3.5, 4, 4, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 3, 3, 4, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 4, 240),
+}
+
+checkpoint_paths = {
+    # "config1": "/home/data_jm/subnets_from_scratch/config1_18/config1/checkpoint.pth",
+    # "config2": "/home/data_jm/subnets_from_scratch/config1_18/config2/checkpoint.pth",
+    "config3": "/home/data_jm/subnets_from_scratch/config1_18/config3/checkpoint.pth",
+    "config4": "/home/data_jm/subnets_from_scratch/config1_18/config4/checkpoint.pth",
+    "config5": "/home/data_jm/subnets_from_scratch/config1_18/config5/checkpoint.pth",
+    "config6": "/home/data_jm/subnets_from_scratch/config1_18/config6/checkpoint.pth",
+    "config7": "/home/data_jm/subnets_from_scratch/config1_18/config7/checkpoint.pth",
+    "config8": "/home/data_jm/subnets_from_scratch/config1_18/config8/checkpoint.pth",
+    "config9": "/home/data_jm/subnets_from_scratch/config1_18/config9/checkpoint.pth",
+    "config10": "/home/data_jm/subnets_from_scratch/config1_18/config10/checkpoint.pth",
+    "config11": "/home/data_jm/subnets_from_scratch/config1_18/config11/checkpoint.pth",
+    "config12": "/home/data_jm/subnets_from_scratch/config1_18/config12/checkpoint.pth",
+    "config13": "/home/data_jm/subnets_from_scratch/config1_18/config13/checkpoint.pth",
+    "config14": "/home/data_jm/subnets_from_scratch/config1_18/config14/checkpoint.pth",
+    "config15": "/home/data_jm/subnets_from_scratch/config1_18/config15/checkpoint.pth",
+    "config16": "/home/data_jm/subnets_from_scratch/config1_18/config16/checkpoint.pth",
+    "config17": "/home/data_jm/subnets_from_scratch/config1_18/config17/checkpoint.pth",
+    "config18": "/home/data_jm/subnets_from_scratch/config1_18/config18/checkpoint.pth",
+}
+
+def observe_featmap_rank(images, model, Router, choices, device):
+    # cands = []
+    # cands.append((12, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 3, 240))
+    # cands.append((12, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 240))
+    # cands.append((13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 240))
+    # cands.append((13, 3.5, 4, 4, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 240))
+    # cands.append((14, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 4, 240))
+    # cands.append((14, 3.5, 3.5, 3.5, 3.5, 4, 3.5, 4, 4, 4, 4, 4, 4, 3.5, 4, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 3, 4, 240))
+
+    configs = []
+    # append configs that have 240 dim
+    # configs.append('config5')
+    # configs.append('config6')
+    # configs.append('config11')
+    # configs.append('config12')
+    # configs.append('config17')
+    # configs.append('config18')
+
+    # append all configs
+    for config in subnet_configs.keys():
+        configs.append(config)
+
+    feature_maps = []
+    def hook_fn(module, input, output):
+        feature_maps.append(output.mean(dim=-1))
+
+    hook = model.norm.register_forward_hook(hook_fn)
+
+    # model.eval()
+    # Router.eval()
+    for i, config in enumerate(configs):
+        cand = subnet_configs[config]
+        depth, mlp_ratio, num_heads, embed_dim = decode_cand_tuple(cand)
+        sampled_config = {}
+        sampled_config['layer_num'] = depth
+        sampled_config['mlp_ratio'] = mlp_ratio
+        sampled_config['num_heads'] = num_heads
+        sampled_config['embed_dim'] = [embed_dim]*depth
+
+        model_module = unwrap_model(model)
+        model_module.set_sample_config(config=sampled_config)
 
 @torch.no_grad()
 def observe_lora_sim(data_loader, model, device, amp=True, choices=None, mode='super', retrain_config=None, Router=None, T = 1, epoch = 0, args = None):
