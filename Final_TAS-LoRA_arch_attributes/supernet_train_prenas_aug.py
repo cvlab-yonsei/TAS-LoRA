@@ -516,6 +516,8 @@ def main(args):
     for param in model.parameters():
         param.requires_grad = False
 
+    args.num_experts = num_groups
+
     args.lora_ranks = [args.lora_rank] * args.num_experts 
     replace_with_lora(model, rank = args.lora_ranks)
     print(args.lora_ranks)
@@ -544,9 +546,7 @@ def main(args):
 
     # cand = (13, 3.5, 4, 3.5, 3.5, 3.5, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 3, 4, 3, 3, 216)
     # observe_lora_outputs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, epoch = 0, writer = writer, cand = cand)
-    print("==" * 100)
-    print(choices)
-    print("==" * 100)
+    
     evaluate_lora_6archs(data_loader_val, model, device, amp=args.amp, choices=choices, mode = args.mode, retrain_config=retrain_config, Router = Router_gate, T = 1, writer = writer, args = args, epoch = 0)
 
     for epoch in range(args.start_epoch, args.epochs):
