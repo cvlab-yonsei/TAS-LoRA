@@ -10,7 +10,7 @@ do
     do
         for router_lr in 1e-1
         do 
-            for router_warmup_epochs in 0
+            for router_warmup_epochs in 5
             do
                 for router_warmup_lr in 0
                 do
