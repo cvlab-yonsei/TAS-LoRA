@@ -272,6 +272,30 @@ def main(args):
 
     choices = {'num_heads': cfg.SEARCH_SPACE.NUM_HEADS, 'mlp_ratio': cfg.SEARCH_SPACE.MLP_RATIO,
                'embed_dim': cfg.SEARCH_SPACE.EMBED_DIM , 'depth': cfg.SEARCH_SPACE.DEPTH}
+    
+    model_kwargs = {
+    'img_size': args.input_size,
+    'patch_size': args.patch_size,
+    'embed_dim': cfg.SUPERNET.EMBED_DIM,
+    'depth': cfg.SUPERNET.DEPTH,
+    'num_heads': cfg.SUPERNET.NUM_HEADS,
+    'mlp_ratio': cfg.SUPERNET.MLP_RATIO,
+    'qkv_bias': True,
+    'drop_rate': args.drop,
+    'drop_path_rate': args.drop_path,
+    'gp': args.gp,
+    'num_classes': args.nb_classes,
+    'max_relative_position': args.max_relative_position,
+    'relative_position': args.relative_position,
+    'change_qkv': args.change_qkv,
+    'abs_pos': not args.no_abs_pos,
+    }
+
+    # 출력해서 확인
+    print("model_kwargs = {")
+    for k, v in model_kwargs.items():
+        print(f"    '{k}': {repr(v)},")
+    print("}")
 
     model.to(device)
     if args.teacher_model:

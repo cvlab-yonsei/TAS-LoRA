@@ -1,4 +1,4 @@
-for max_bias in 3
+for max_bias in 1 5 10
 do
 
 for lora_warmup_lr in 1e-5 
@@ -6,9 +6,9 @@ do
 
 for num_experts in 12
 do
-    for lora_lr in 1e-3 5e-4 1e-4
+    for lora_lr in 5e-4
     do
-        for router_lr in 2e-1
+        for router_lr in 1e-1
         do 
             for router_warmup_epochs in 0
             do
