@@ -338,7 +338,7 @@ def evaluate_lora(data_loader, model, device, amp=True, choices=None, mode='supe
         
         block_specs = preprocess_config(config, choices, device)
         active_idx = args.active_indices
-        grzxoup_info = assign_groups(block_specs, 4, active_indices=active_idx, choices=choices)
+        group_info = assign_groups(block_specs, 4, active_indices=active_idx, choices=choices)
 
         if epoch < args.router_warmup_epochs:
             expert_weights = Router(block_specs, T, group_info, warmup=True)
