@@ -194,7 +194,7 @@ def get_args_parser():
     # distributed training parameters
     parser.add_argument('--world_size', default=1, type=int,
                         help='number of distributed processes')
-    parser.add_argument('--dist_url', default='tcp://localhost:2040', help='url used to set up distributed training')
+    parser.add_argument('--dist_url', default='tcp://localhost:2041', help='url used to set up distributed training')
 
     parser.add_argument('--amp', action='store_true')
     parser.add_argument('--no-amp', action='store_false', dest='amp')
@@ -219,6 +219,7 @@ def get_args_parser():
     parser.add_argument('--topk', type = int, default = 5)
     parser.add_argument('--router_weight_decay', type = float, default = 0)
     parser.add_argument('--max_bias', type = float, default = 5.0)
+    parser.add_argument('--target_num_groups', type = int, default = 5)
 
 
 
@@ -334,6 +335,7 @@ def main(args):
     args_text = yaml.safe_dump(args.__dict__, default_flow_style=False)
 
     device = torch.device(args.device)
+    
 
     # fix the seed for reproducibility
     seed = args.seed + utils.get_rank()

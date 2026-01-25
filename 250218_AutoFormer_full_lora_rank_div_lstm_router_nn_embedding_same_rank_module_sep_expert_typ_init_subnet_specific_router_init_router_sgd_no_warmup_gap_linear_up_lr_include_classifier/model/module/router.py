@@ -102,7 +102,7 @@ class Router(nn.Module):
             device=device,
             dtype=dtype
         )
-        
+        # print(group_info)
         # 이중 for문으로 (i=block, j=module)
         # group g = group_info[i, j]
         # => self.weight[g, j, i], self.bias[g, j, i]를 복사

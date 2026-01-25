@@ -1,7 +1,8 @@
+
 for max_bias in 3.86
 do
 
-for lora_rank in 2
+for lora_rank in 8
 do
 
 for lora_warmup_lr in 1e-5 
@@ -20,15 +21,16 @@ do
                 do
                     CUDA_VISIBLE_DEVICES=4,5,6,7 python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train_small_prenas_aug_of_tiny.py --data-path /dataset/ILSVRC2012 --gp \
                     --change_qk --relative_position --mode super --dist-eval --cfg ./experiments/supernet/supernet-S.yaml --epochs 50 --warmup-epochs 0 \
-                    --output ./results/train_reproduced_prenas_aug_of_TINY/full_lora_rank_{$lora_rank}_num_experts_{$num_experts}_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_lora_warmup_lr_{$lora_warmup_lr}_max_bias_${max_bias}_450ep_pretrained_50ep_train \
+                    --output ./results/train_reproduced_prenas_aug_of_TINY/target_num_groups_$target_num_groups \
                     --batch-size 256 --num_workers 5 --lora_rank $lora_rank\
-                    --supernet_pretrained_path /home/data_jm/TAS-LORA/Autoformer_S_prenas_aug_500ep.pth \
+                    --supernet_pretrained_path /home/data_jm/Cream/AutoFormer/Autoformer_S_prenas_ep500/checkpoint.pth \
                     --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
-                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias 
+                    --lora_lr $lora_lr --num_experts $target_num_groups --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias  --target_num_groups $target_num_groups
                 done
             done
         done
     done
+done
 done
 done
 done
