@@ -21,7 +21,7 @@ do
                     --batch-size 128 --num_workers 5 --lora_rank 8\
                     --supernet_pretrained_path ../autoformer_t_450ep.pth \
                     --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
-                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias
+                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias --lora_rank $rank
                 done
             done
         done
