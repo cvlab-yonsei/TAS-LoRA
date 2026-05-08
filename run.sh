@@ -1,32 +1,21 @@
-for max_bias in 3
-do
+#!/bin/bash
+# TAS-LoRA: Supernet training with Mixture of LoRA experts and Router
 
-for lora_warmup_lr in 1e-5 
-do
+NUM_GPUS=4
+DATA_PATH=/dataset/ILSVRC2012
+PRETRAINED_PATH=./autoformer_t_450ep.pth
+OUTPUT_DIR=./results/tas-lora-tiny
 
-for num_experts in 12
-do
-    for lora_lr in 5e-4
-    do
-        for router_lr in 1e-1
-        do 
-            for router_warmup_epochs in 0
-            do
-                for router_warmup_lr in 0
-                do
-
-                    python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train_prenas_aug.py --data-path /dataset/ILSVRC2012 --gp \
-                    --change_qk --relative_position --mode super --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --epochs 50 --warmup-epochs 0 \
-                    --output ./results/train_pre_aug_from_autoformer/full_lora_rank_{8_8}_num_experts_{$num_experts}_router_lr_${router_lr}_warmup_epochs_${router_warmup_epochs}_warmup_lr_${router_warmup_lr}_lora_lr_${lora_lr}_lora_warmup_lr_{$lora_warmup_lr}_max_bias_${max_bias}_450ep_pretrained_50ep_train \
-                    --batch-size 128 --num_workers 5 --lora_rank 8\
-                    --supernet_pretrained_path ../autoformer_t_450ep.pth \
-                    --router_lr $router_lr  --router_warmup_epochs $router_warmup_epochs --router_warmup_lr $router_warmup_lr \
-                    --lora_lr $lora_lr --num_experts $num_experts --lora_warmup_lr $lora_warmup_lr --max_bias $max_bias
-                done
-            done
-        done
-    done
-done
-done
-done
-done
+python -m torch.distributed.launch --nproc_per_node=$NUM_GPUS --use_env supernet_train.py \
+    --data-path $DATA_PATH \
+    --gp --change_qkv --relative_position \
+    --mode super --dist-eval \
+    --cfg ./experiments/supernet/supernet-T.yaml \
+    --epochs 50 --warmup-epochs 0 \
+    --batch-size 128 --num_workers 5 \
+    --supernet_pretrained_path $PRETRAINED_PATH \
+    --lora_rank 8 --num_experts 12 \
+    --lora_lr 5e-4 --lora_warmup_lr 1e-5 \
+    --router_lr 1e-1 --router_warmup_epochs 0 --router_warmup_lr 0 \
+    --max_bias 3 \
+    --output $OUTPUT_DIR
