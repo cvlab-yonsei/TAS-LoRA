@@ -74,7 +74,7 @@ class Router(nn.Module):
         # Use advanced indexing instead of double loop for efficiency
         block_idx = torch.arange(num_blocks, device=group_info.device)
         module_idx = torch.arange(self.NUM_MODULES, device=group_info.device)
-        bi, mi = torch.meshgrid(block_idx, module_idx, indexing='ij')
+        bi, mi = torch.meshgrid(block_idx, module_idx)
         gi = group_info  # (num_blocks, num_modules)
 
         # self.weight[g, m, b] -> aggregated_weight[m, b]
