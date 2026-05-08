@@ -1,4 +1,0 @@
-python -m torch.distributed.launch --nproc_per_node=2 --use_env evolution_rev.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --resume /home/data_jm/TAS-LORA/250122_AutoFormer_full_lora_rank_div_lstm_router_nn_embedding_same_rank_module_sep_expert_typ_init_subnet_specific_router_init_router_sgd/results/train/full_lora_rank_{8_8}_num_experts_{12}_router_lr_1e-1_warmup_epochs_5_warmup_lr_0_lora_lr_5e-4_lora_warmup_lr_{1e-5}_450ep_pretrained_50ep_train/checkpoint.pth \
---min-param-limits 4 --param-limits 6 --data-set EVO_IMNET --output_dir './results/search/full_lora_rank_{8_8}_num_experts_{12}_router_lr_1e-1_warmup_epochs_5_warmup_lr_0_lora_lr_5e-4_lora_warmup_lr_{1e-5}_450ep_pretrained_50ep' --batch-size 256 
-

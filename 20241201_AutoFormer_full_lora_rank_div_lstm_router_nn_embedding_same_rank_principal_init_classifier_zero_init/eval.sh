@@ -1,2 +1,0 @@
-python -m torch.distributed.launch --nproc_per_node=1 --use_env Evaluate_subnets2.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --resume /home/data_jm/TAS-LORA/20240823_AutoFormer_LORA_from_pretrained_supernet_freeze_head_proj_lora/results/train/Autoformer_t_tas_lora_supernet_freeze_head_proj_lora_1_16/checkpoint.pth

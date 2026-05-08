@@ -1,5 +1,0 @@
-python -m torch.distributed.launch --nproc_per_node=1 --use_env Evaluate_subnets2.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --resume /home/data_jm/TAS-LORA/20240823_AutoFormer_LORA_from_pretrained_supernet_freeze_head_proj_lora/results/train/Autoformer_t_tas_lora_supernet_freeze_head_proj_lora_1_16/checkpoint.pth
-
-python -m torch.distributed.launch --nproc_per_node=1 --use_env Evaluate_subnets.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --dist-eval --cfg ./experiments/supernet/supernet-T.yaml --resume /home/data_jm/TAS-LORA/250218_AutoFormer_full_lora_rank_div_lstm_router_nn_embedding_same_rank_module_sep_expert_typ_init_subnet_specific_router_init_router_sgd_no_warmup_gap_linear_up_lr_include_classifier/results/train_pre_aug_from_autoformer/full_lora_rank_{8_8}_num_experts_{12}_router_lr_1e-1_warmup_epochs_3_warmup_lr_0_lora_lr_5e-4_lora_warmup_lr_{1e-5}_max_bias_3_450ep_pretrained_50ep_train/checkpoint.pth

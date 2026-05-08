@@ -1,2 +1,0 @@
-python -m torch.distributed.launch --nproc_per_node=1 --use_env supernet_train.py --data-path /dataset/ILSVRC2012 --gp \
---change_qk --relative_position --dist-eval --cfg ./experiments/supernet/supernet-T.yaml 

@@ -1,1 +1,0 @@
-head, proj 다 lora 적용한 상태 + lora의 norm을 weight norm과 맞춰줌.
