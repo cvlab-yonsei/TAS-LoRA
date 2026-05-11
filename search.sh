@@ -11,9 +11,9 @@ UPPER_LIMIT=9.0
 STEP=0.5
 
 current_min=$LOWER_LIMIT
-current_max=$(echo "$LOWER_LIMIT + $STEP" | bc)
+current_max=$(awk "BEGIN{print $LOWER_LIMIT + $STEP}")
 
-while (( $(echo "$current_max <= $UPPER_LIMIT" | bc -l) )); do
+while (( $(awk "BEGIN{print ($current_max <= $UPPER_LIMIT)}") )); do
     OUTPUT_DIR="search/tas-lora/param_${current_max}"
 
     python -m torch.distributed.launch --nproc_per_node=$NUM_GPUS --use_env evolution.py \
@@ -29,5 +29,5 @@ while (( $(echo "$current_max <= $UPPER_LIMIT" | bc -l) )); do
 
     echo "Completed search for param_limits=${current_max}"
     current_min=$current_max
-    current_max=$(echo "$current_max + $STEP" | bc)
+    current_max=$(awk "BEGIN{print $current_max + $STEP}")
 done
