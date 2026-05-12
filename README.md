@@ -1,17 +1,10 @@
-# TAS-LoRA
+# Pytorch implementation of TAS-LoRA
 
-Pytorch implementation of **TAS-LoRA: Task-Aware Supernet Training with Mixture of Low-Rank Adaptation Experts**
+This is the pytorch implementation of the paper **TAS-LoRA: Transformer Architecture Search with Mixture-of-LoRA Experts**
+
+For detailed information, please checkout the project site [[website](https://cvlab.yonsei.ac.kr/projects/TAS-LoRA/)]
 
 <!-- [Project Page]() | [arXiv]() -->
-
-## Overview
-
-TAS-LoRA introduces a parameter-efficient approach to neural architecture search (NAS) supernet training by combining:
-- **Mixture of LoRA Experts**: Multiple low-rank adaptation matrices per layer, blended via learned routing weights
-- **Architecture-Aware Router**: An LSTM-based router that generates expert blending weights conditioned on the sampled sub-network architecture
-- **Evolutionary Search**: Post-training search for optimal architectures under parameter constraints
-
-The supernet backbone is frozen during training — only the LoRA experts and the router are trained, significantly reducing the training cost.
 
 ## Requirements
 
@@ -29,13 +22,12 @@ tensorboard
 
 Install dependencies:
 ```bash
-pip install torch==1.7.1+cu110 -f https://download.pytorch.org/whl/torch_stable.html
-pip install -r requirements.txt
+pip install torch==1.7.1+cu110 -f https://download.pytorch.org/whl/torch_stable.html && pip install numpy==1.23.1 seaborn torchvision==0.2.1 timm==0.3.2 protobuf==3.20.0
 ```
 
 ## Dataset
 
-We use ImageNet (ILSVRC2012). Set the `--data-path` argument to your ImageNet root directory containing `train/` and `val/` folders.
+We use ImageNet (ILSVRC2012). Set the `--data-path` argument to your ImageNet root directory.
 
 ## Getting Started
 
@@ -43,23 +35,6 @@ We use ImageNet (ILSVRC2012). Set the `--data-path` argument to your ImageNet ro
 
 Train the TAS-LoRA supernet with frozen pretrained weights + LoRA experts + Router:
 
-```bash
-python -m torch.distributed.launch --nproc_per_node=4 --use_env supernet_train.py \
-    --data-path /path/to/imagenet \
-    --gp --change_qkv --relative_position \
-    --mode super --dist-eval \
-    --cfg ./experiments/supernet/supernet-T.yaml \
-    --epochs 50 --warmup-epochs 0 \
-    --batch-size 128 --num_workers 5 \
-    --supernet_pretrained_path /path/to/autoformer_t_450ep.pth \
-    --lora_rank 8 --num_experts 12 \
-    --lora_lr 5e-4 --lora_warmup_lr 1e-5 \
-    --router_lr 1e-1 --router_warmup_epochs 0 --router_warmup_lr 0 \
-    --max_bias 3 \
-    --output ./results/tas-lora-tiny
-```
-
-Or simply run:
 ```bash
 bash run.sh
 ```
@@ -69,19 +44,6 @@ bash run.sh
 After training, search for optimal sub-network architectures under different parameter budgets:
 
 ```bash
-python -m torch.distributed.launch --nproc_per_node=4 --use_env evolution.py \
-    --data-path /path/to/imagenet \
-    --gp --change_qkv --relative_position --dist-eval \
-    --cfg ./experiments/supernet/supernet-T.yaml \
-    --resume ./results/tas-lora-tiny/checkpoint.pth \
-    --data-set EVO_IMNET \
-    --num_experts 12 --lora_rank 8 --max_bias 3 \
-    --min-param-limits 5.5 --param-limits 6.0 \
-    --output_dir ./search/tas-lora/param_6.0
-```
-
-Or run the full search sweep:
-```bash
 bash search.sh
 ```
 
@@ -90,12 +52,7 @@ bash search.sh
 Evaluate specific sub-network architectures:
 
 ```bash
-python -m torch.distributed.launch --nproc_per_node=1 --use_env evaluate_subnets.py \
-    --data-path /path/to/imagenet \
-    --gp --change_qkv --relative_position --dist-eval \
-    --cfg ./experiments/supernet/supernet-T.yaml \
-    --resume ./results/tas-lora-tiny/checkpoint.pth \
-    --num_experts 12 --lora_rank 8 --max_bias 3
+bash eval.sh
 ```
 
 You can also provide custom candidate architectures via a JSON file:
@@ -105,10 +62,6 @@ python -m torch.distributed.launch --nproc_per_node=1 --use_env evaluate_subnets
     --candidates ./candidates.json
 ```
 
-Or simply run:
-```bash
-bash eval.sh
-```
 
 ## Project Structure
 
@@ -141,13 +94,16 @@ bash eval.sh
 └── eval.sh                    # Evaluation script
 ```
 
+## Acknowledgement
+The codebase of this repository is largely borrowed from [AutoFormer](https://github.com/microsoft/Cream/tree/main/AutoFormer).
+
 ## Citation
 
 ```bibtex
-@article{tasloRA2025,
-  title={TAS-LoRA: Task-Aware Supernet Training with Mixture of Low-Rank Adaptation Experts},
-  author={},
-  journal={},
-  year={2025}
+@inproceedings{jeon2026tas,
+  title={TAS-LoRA: Transformer Architecture Search with Mixture-of-LoRA Experts},
+  author={Jeon, Jeimin and Lee, Hyunju and Ham, Bumsub},
+  booktitle={Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition},
+  year={2026}
 }
 ```

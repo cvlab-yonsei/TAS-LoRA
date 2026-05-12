@@ -380,11 +380,6 @@ def main(args):
     optimizers = [optimizer, router_optimizer]
     schedulers = [lr_scheduler, router_scheduler]
 
-    # Initial evaluation
-    evaluate_lora_6archs(
-        data_loader_val, model, device, amp=args.amp, choices=choices,
-        mode=args.mode, retrain_config=retrain_config,
-        Router=Router_gate, T=1, writer=writer, args=args, epoch=0)
 
     for epoch in range(args.start_epoch, args.epochs):
         if args.distributed:
