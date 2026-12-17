@@ -107,3 +107,7 @@ The codebase of this repository is largely borrowed from [AutoFormer](https://gi
   year={2026}
 }
 ```
+
+## License
+
+This project is released under the [GPL-3.0 license](LICENSE).
